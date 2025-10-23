@@ -4,11 +4,24 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Copy, Check, Play, Users, Loader2 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { ArrowLeft, Copy, Check, Play, Users, Loader2, Bot, Plus } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "@/components/ui/separator";
+import type { Room, RoomPlayer } from "@shared/schema";
+
+interface RoomWithDetails extends Room {
+  adventureName?: string;
+}
+
+interface RoomPlayerWithDetails extends RoomPlayer {
+  characterName?: string;
+  characterClass?: string;
+  isAI?: boolean;
+}
 
 export default function RoomLobby() {
   const [, params] = useRoute("/room/:roomId");
@@ -18,16 +31,58 @@ export default function RoomLobby() {
   const [copied, setCopied] = useState(false);
   const [ws, setWs] = useState<WebSocket | null>(null);
 
-  const { data: room, isLoading } = useQuery({
+  const { data: room, isLoading } = useQuery<RoomWithDetails>({
     queryKey: ["/api/rooms", roomId],
     enabled: !!roomId,
     refetchInterval: 2000, // Poll every 2 seconds
   });
 
-  const { data: players } = useQuery({
+  const { data: players } = useQuery<RoomPlayerWithDetails[]>({
     queryKey: ["/api/rooms", roomId, "players"],
     enabled: !!roomId,
     refetchInterval: 2000,
+  });
+
+  const updateSettingsMutation = useMutation({
+    mutationFn: async (isSinglePlayer: boolean) => {
+      return apiRequest("PATCH", `/api/rooms/${roomId}/settings`, { isSinglePlayer });
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId] });
+    },
+    onError: (error: any) => {
+      toast({
+        variant: "destructive",
+        title: "Failed to Update Settings",
+        description: error.message || "Could not update room settings",
+      });
+    },
+  });
+
+  const handleSinglePlayerToggle = (checked: boolean) => {
+    updateSettingsMutation.mutate(checked);
+  };
+
+  const isSinglePlayer = room?.isSinglePlayer || false;
+
+  const addAICompanionMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/rooms/${roomId}/add-ai-companion`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId, "players"] });
+      toast({
+        title: "AI Companion Added",
+        description: "An AI player has joined your party",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        variant: "destructive",
+        title: "Failed to Add AI",
+        description: error.message || "Could not add AI companion",
+      });
+    },
   });
 
   const readyMutation = useMutation({
@@ -38,14 +93,14 @@ export default function RoomLobby() {
       queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId, "players"] });
       toast({
         title: "Ready!",
-        description: "Waiting for other players...",
+        description: isSinglePlayer ? "Ready to start solo adventure" : "Waiting for other players...",
       });
     },
   });
 
   const startMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest("POST", `/api/rooms/${roomId}/start`, {});
+      return apiRequest("POST", `/api/rooms/${roomId}/start`, { isSinglePlayer });
     },
     onSuccess: () => {
       setLocation(`/game/${roomId}`);
@@ -72,8 +127,11 @@ export default function RoomLobby() {
 
     socket.onmessage = (event) => {
       const message = JSON.parse(event.data);
-      if (message.type === 'player_joined' || message.type === 'player_left' || message.type === 'player_ready') {
+      if (message.type === 'player_joined' || message.type === 'player_left' || message.type === 'player_ready' || message.type === 'player_update') {
         queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId, "players"] });
+      }
+      if (message.type === 'room_settings_updated') {
+        queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId] });
       }
     };
 
@@ -96,15 +154,19 @@ export default function RoomLobby() {
     }
   };
 
-  const allPlayersReady = players?.every((p: any) => p.isReady) && (players?.length || 0) > 0;
   const currentPlayerId = sessionStorage.getItem("playerId");
-  const currentPlayer = players?.find((p: any) => p.playerId === currentPlayerId);
+  const currentPlayer = players?.find(p => p.playerId === currentPlayerId);
   const isHost = room?.hostId === currentPlayerId;
+  const humanPlayers = players?.filter(p => !p.isAI) || [];
+  const aiPlayers = players?.filter(p => p.isAI) || [];
+  // AI players are automatically ready - only check human players
+  const allPlayersReady = humanPlayers.every(p => p.isReady) && humanPlayers.length > 0;
+  const canAddAI = (players?.length || 0) < (room?.maxPlayers || 4);
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <Loader2 className="w-8 h-8 animate-spin text-primary" data-testid="loader-room-loading" />
       </div>
     );
   }
@@ -120,7 +182,7 @@ export default function RoomLobby() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button onClick={() => setLocation("/")} className="w-full">
+            <Button onClick={() => setLocation("/")} className="w-full" data-testid="button-back-to-home">
               Back to Home
             </Button>
           </CardContent>
@@ -158,9 +220,16 @@ export default function RoomLobby() {
                       {isHost ? "You are the host" : "Waiting for host to start"}
                     </CardDescription>
                   </div>
-                  {isHost && (
-                    <Badge variant="default" className="ml-2">Host</Badge>
-                  )}
+                  <div className="flex gap-2">
+                    {isHost && (
+                      <Badge variant="default" className="ml-2">Host</Badge>
+                    )}
+                    {isSinglePlayer && (
+                      <Badge variant="secondary" className="ml-2" data-testid="badge-single-player">
+                        Solo Mode
+                      </Badge>
+                    )}
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -190,9 +259,11 @@ export default function RoomLobby() {
                 <Separator />
 
                 <div>
-                  <h3 className="font-semibold mb-3">Players ({players?.length || 0}/{room.maxPlayers})</h3>
+                  <h3 className="font-semibold mb-3">
+                    Players ({players?.length || 0}/{room.maxPlayers})
+                  </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {players?.map((player: any) => (
+                    {humanPlayers.map((player) => (
                       <div
                         key={player.id}
                         className="flex items-center gap-3 p-3 rounded-lg bg-muted/50"
@@ -221,6 +292,32 @@ export default function RoomLobby() {
                         </div>
                       </div>
                     ))}
+
+                    {aiPlayers.map((player) => (
+                      <div
+                        key={player.id}
+                        className="flex items-center gap-3 p-3 rounded-lg bg-accent/10 border border-accent"
+                        data-testid={`ai-player-${player.id}`}
+                      >
+                        <Avatar>
+                          <AvatarFallback className="bg-accent text-accent-foreground">
+                            <Bot className="w-4 h-4" />
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium truncate">
+                            {player.characterName || "AI Companion"}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {player.characterClass || "AI Character"}
+                          </p>
+                        </div>
+                        <Badge variant="secondary" className="bg-accent/20">
+                          <Bot className="w-3 h-3 mr-1" />
+                          AI
+                        </Badge>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </CardContent>
@@ -237,6 +334,45 @@ export default function RoomLobby() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
+                {isHost && (
+                  <>
+                    <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="single-player-mode" className="text-sm font-medium">
+                          Single Player Mode
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          Play solo without waiting
+                        </p>
+                      </div>
+                      <Switch
+                        id="single-player-mode"
+                        checked={isSinglePlayer}
+                        onCheckedChange={handleSinglePlayerToggle}
+                        disabled={updateSettingsMutation.isPending}
+                        data-testid="switch-single-player"
+                      />
+                    </div>
+
+                    <Button
+                      onClick={() => addAICompanionMutation.mutate()}
+                      variant="outline"
+                      className="w-full"
+                      disabled={!canAddAI || addAICompanionMutation.isPending}
+                      data-testid="button-add-ai-companion"
+                    >
+                      <Bot className="w-4 h-4 mr-2" />
+                      {addAICompanionMutation.isPending ? "Adding..." : "Add AI Companion"}
+                    </Button>
+                    {!canAddAI && (
+                      <p className="text-xs text-muted-foreground text-center">
+                        Room is full
+                      </p>
+                    )}
+                    <Separator />
+                  </>
+                )}
+
                 {!currentPlayer?.isReady && (
                   <Button
                     onClick={() => readyMutation.mutate()}
@@ -263,15 +399,20 @@ export default function RoomLobby() {
                       onClick={() => startMutation.mutate()}
                       variant="default"
                       className="w-full"
-                      disabled={!allPlayersReady || startMutation.isPending}
+                      disabled={(!allPlayersReady && !isSinglePlayer) || !currentPlayer?.isReady || startMutation.isPending}
                       data-testid="button-start-game"
                     >
                       <Play className="w-4 h-4 mr-2" />
                       {startMutation.isPending ? "Starting..." : "Start Adventure"}
                     </Button>
-                    {!allPlayersReady && (
+                    {!isSinglePlayer && !allPlayersReady && (
                       <p className="text-xs text-muted-foreground text-center">
                         All players must be ready
+                      </p>
+                    )}
+                    {isSinglePlayer && !currentPlayer?.isReady && (
+                      <p className="text-xs text-muted-foreground text-center">
+                        You must be ready to start
                       </p>
                     )}
                   </>

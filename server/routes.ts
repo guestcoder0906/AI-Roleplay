@@ -345,11 +345,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
               ...rp,
               characterName: character?.name,
               characterClass: character?.class,
+              isAI: character?.isAI || false,
               hasTurnSubmitted: room?.status === 'playing' ? rp.isReady : false,
             };
           }
           return {
             ...rp,
+            isAI: false,
             hasTurnSubmitted: room?.status === 'playing' ? rp.isReady : false,
           };
         })
@@ -380,6 +382,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Update room settings (host only)
+  app.patch("/api/rooms/:roomId/settings", async (req, res) => {
+    try {
+      const playerId = req.headers['x-player-id'] as string || 'default-player';
+      const { isSinglePlayer } = req.body;
+      const room = await storage.getRoom(req.params.roomId);
+
+      if (!room) {
+        return res.status(404).json({ error: "Room not found" });
+      }
+
+      if (room.hostId !== playerId) {
+        return res.status(403).json({ error: "Only host can update room settings" });
+      }
+
+      if (room.status !== 'waiting') {
+        return res.status(400).json({ error: "Cannot change settings after game starts" });
+      }
+
+      await storage.updateRoom(room.id, { isSinglePlayer: isSinglePlayer ?? false });
+
+      broadcastToRoom(room.id, {
+        type: 'room_settings_updated',
+        roomId: room.id,
+        data: { isSinglePlayer },
+      });
+
+      res.json({ success: true, isSinglePlayer });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

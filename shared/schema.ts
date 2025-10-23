@@ -162,7 +162,7 @@ export interface AIStatusUpdate {
 
 // WebSocket Message Types
 export interface WSMessage {
-  type: 'player_joined' | 'player_left' | 'player_ready' | 'turn_submitted' | 'ai_processing' | 'story_update' | 'game_state_update' | 'ai_status' | 'player_died' | 'turn_complete';
+  type: 'player_joined' | 'player_left' | 'player_ready' | 'turn_submitted' | 'ai_processing' | 'story_update' | 'game_state_update' | 'ai_status' | 'player_died' | 'turn_complete' | 'room_settings_updated' | 'player_update';
   roomId: string;
   playerId?: string;
   data?: any;
