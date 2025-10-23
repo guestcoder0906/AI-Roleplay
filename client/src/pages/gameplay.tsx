@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { ArrowLeft, Send, SkipForward, Loader2, Sparkles, Clock, MapPin, Cloud } from "lucide-react";
+import { ArrowLeft, Send, SkipForward, Loader2, Sparkles, Clock, MapPin, Cloud, FileText, X } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -17,6 +17,13 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Progress } from "@/components/ui/progress";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 
 export default function Gameplay() {
   const [, params] = useRoute("/game/:roomId");
@@ -27,6 +34,7 @@ export default function Gameplay() {
   const [action, setAction] = useState("");
   const [aiStatuses, setAiStatuses] = useState<any[]>([]);
   const [statsOpen, setStatsOpen] = useState(true);
+  const [characterViewerOpen, setCharacterViewerOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [ws, setWs] = useState<WebSocket | null>(null);
 
@@ -168,6 +176,17 @@ export default function Gameplay() {
           </div>
 
           <div className="flex items-center gap-2">
+            {currentCharacter && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCharacterViewerOpen(true)}
+                data-testid="button-view-character"
+              >
+                <FileText className="w-4 h-4 mr-2" />
+                <span className="hidden sm:inline">Character Data</span>
+              </Button>
+            )}
             <Badge variant="secondary" className="hidden sm:flex items-center gap-1">
               <Clock className="w-3 h-3" />
               {timeOfDay}
@@ -414,6 +433,23 @@ export default function Gameplay() {
           </div>
         </div>
       </div>
+
+      {/* Character Data Viewer Dialog */}
+      <Dialog open={characterViewerOpen} onOpenChange={setCharacterViewerOpen}>
+        <DialogContent className="max-w-3xl max-h-[80vh]">
+          <DialogHeader>
+            <DialogTitle>Character Data</DialogTitle>
+            <DialogDescription>
+              Complete character file (real-time)
+            </DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="h-[60vh] w-full rounded-md border p-4">
+            <pre className="text-xs font-mono whitespace-pre-wrap break-words">
+              {currentCharacter ? JSON.stringify(currentCharacter, null, 2) : "Loading..."}
+            </pre>
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

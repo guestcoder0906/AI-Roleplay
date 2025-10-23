@@ -133,6 +133,10 @@ export default function RoomLobby() {
       if (message.type === 'room_settings_updated') {
         queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId] });
       }
+      if (message.type === 'game_started') {
+        // Redirect all players to the game page
+        setLocation(`/game/${roomId}`);
+      }
     };
 
     setWs(socket);

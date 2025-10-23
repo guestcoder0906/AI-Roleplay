@@ -546,6 +546,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lastTurnTime: new Date(),
       });
 
+      // Reset all players' isReady status for first turn
+      for (const player of players) {
+        await storage.updateRoomPlayer(room.id, player.playerId, { isReady: false });
+      }
+
       // Create initial story message
       const adventure = await storage.getAdventure(room.adventureId);
       const lore = adventure?.lore as any;
@@ -559,6 +564,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         characterName: null,
         content: initialMessage,
         metadata: null,
+      });
+
+      // Broadcast game start to all players
+      broadcastToRoom(room.id, {
+        type: 'game_started',
+        roomId: room.id,
       });
 
       res.json({ success: true });
