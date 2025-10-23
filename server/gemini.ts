@@ -8,9 +8,9 @@ if (!process.env.GEMINI_API_KEY) {
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 
 export async function generateAdventure(prompt: string) {
-  const systemPrompt = `Generate a fantasy adventure world. Return JSON only.
+  const systemPrompt = `You are a creative fantasy world builder. Generate a fantasy adventure world based EXACTLY on the user's request.
 
-Structure:
+Return JSON only with this structure:
 {
   "name": "Short adventure name",
   "world": { "description": "Brief world description", "startLocation": "starting area" },
@@ -27,7 +27,7 @@ Structure:
   "checks": []
 }
 
-Keep it concise and focused.`;
+IMPORTANT: Follow the user's prompt closely. If they want a specific theme, setting, or style, make sure the adventure matches their request.`;
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
@@ -35,7 +35,7 @@ Keep it concise and focused.`;
       systemInstruction: systemPrompt,
       responseMimeType: "application/json",
     },
-    contents: prompt,
+    contents: `User's adventure request: ${prompt}\n\nGenerate an adventure world that matches this description.`,
   });
 
   const rawJson = response.text;
@@ -47,9 +47,11 @@ Keep it concise and focused.`;
 }
 
 export async function generateCharacter(adventureContext: any, characterPrompt: string) {
-  const systemPrompt = `Create a character for: ${adventureContext.name}
+  const systemPrompt = `You are creating a character for the adventure: ${adventureContext.name}
 
-Return JSON:
+World context: ${adventureContext.world?.description || 'A fantasy world'}
+
+Return JSON with this exact structure:
 {
   "name": "Name",
   "class": "Class",
@@ -65,7 +67,7 @@ Return JSON:
   "currentLocation": "${adventureContext.world?.startLocation || 'Starting area'}"
 }
 
-Be concise.`;
+IMPORTANT: Create the character based EXACTLY on the user's description. Match their requested class, personality, background, and any specific traits they mention.`;
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
@@ -73,7 +75,7 @@ Be concise.`;
       systemInstruction: systemPrompt,
       responseMimeType: "application/json",
     },
-    contents: characterPrompt,
+    contents: `User's character request: ${characterPrompt}\n\nCreate a character that matches this description for the ${adventureContext.name} adventure.`,
   });
 
   const rawJson = response.text;
@@ -159,22 +161,39 @@ export async function advanceStory(
   characters: any[],
   playerActions: any[]
 ) {
-  const systemPrompt = `Game Master AI. Advance story based on player actions.
+  const characterDetails = characters.map(c => 
+    `${c.name} (${c.class}): Stats: ${JSON.stringify(c.stats)}, Location: ${c.currentLocation}`
+  ).join('\n');
 
-World: ${adventureContext.name}
-Actions: ${JSON.stringify(playerActions.map(a => ({ player: a.playerId, action: a.action })))}
+  const actionDetails = playerActions.map(a => 
+    `${a.characterName || 'Player'}: ${a.action}`
+  ).join('\n');
+
+  const systemPrompt = `You are the Game Master for: ${adventureContext.name}
+
+World: ${adventureContext.world?.description || 'A fantasy world'}
+Current Situation: ${gameState.environment || 'Ongoing adventure'}
+
+Characters:
+${characterDetails}
+
+Player Actions:
+${actionDetails}
 
 Return JSON:
 {
-  "narrative": "Brief story update (2-3 sentences)",
+  "narrative": "Story update describing what happens (2-4 sentences)",
   "characterUpdates": [{ "characterId": "id", "stats": {}, "currentLocation": "location", "isDead": false }],
   "gameStateUpdates": { "timeOfDay": "time", "environment": {} },
   "newChecks": [],
   "appliedEffects": []
 }
 
-Check if any character's vitality reaches 0 or below - set isDead to true for them.
-Keep it concise and engaging.`;
+IMPORTANT: 
+- Respond directly to what the players actually did in their actions
+- Update character stats based on what happened (combat, damage, healing)
+- Set isDead to true if vitality reaches 0 or character dies
+- Make the narrative match the players' actions`;
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
@@ -182,7 +201,7 @@ Keep it concise and engaging.`;
       systemInstruction: systemPrompt,
       responseMimeType: "application/json",
     },
-    contents: "Process the turn and advance the story.",
+    contents: `Process these player actions and advance the story:\n\n${actionDetails}\n\nRespond to what the players did and describe the consequences.`,
   });
 
   const rawJson = response.text;

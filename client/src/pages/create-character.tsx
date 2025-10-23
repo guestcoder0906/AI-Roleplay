@@ -155,7 +155,7 @@ export default function CreateCharacter() {
           </Button>
           <h1 className="font-serif text-4xl font-bold mb-2">Create Character</h1>
           <p className="text-muted-foreground">
-            {adventure ? `For: ${adventure.name}` : "Loading adventure..."}
+            {(adventure as any)?.name ? `For: ${(adventure as any).name}` : "Loading adventure..."}
           </p>
         </div>
 
