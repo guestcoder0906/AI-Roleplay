@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { generateAdventure, generateCharacter, advanceStory } from "./gemini";
+import { generateAdventure, generateCharacter, advanceStory, generateAICompanion, generateAIAction } from "./gemini";
 import type { WSMessage, AIStatusUpdate } from "@shared/schema";
 
 // WebSocket clients management
@@ -42,11 +42,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const message = JSON.parse(data.toString());
 
         if (message.type === 'join_room' || message.type === 'join_game') {
-          currentRoomId = message.roomId;
-          if (!roomClients.has(currentRoomId)) {
-            roomClients.set(currentRoomId, new Set());
+          const roomId = message.roomId;
+          if (typeof roomId === 'string') {
+            currentRoomId = roomId;
+            if (!roomClients.has(roomId)) {
+              roomClients.set(roomId, new Set());
+            }
+            roomClients.get(roomId)!.add(ws);
           }
-          roomClients.get(currentRoomId)!.add(ws);
         }
       } catch (error) {
         console.error('WebSocket message error:', error);
@@ -108,6 +111,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Adventure not found" });
       }
       res.json(adventure);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Adventure Library
+  app.get("/api/adventures/library/mine", async (req, res) => {
+    try {
+      const playerId = req.headers['x-player-id'] as string || 'default-player';
+      const adventures = await storage.getAdventuresByPlayer(playerId);
+      res.json(adventures);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.patch("/api/adventures/:id", async (req, res) => {
+    try {
+      const playerId = req.headers['x-player-id'] as string || 'default-player';
+      const adventure = await storage.getAdventure(req.params.id);
+      
+      if (!adventure) {
+        return res.status(404).json({ error: "Adventure not found" });
+      }
+
+      if (adventure.createdBy !== playerId) {
+        return res.status(403).json({ error: "Not authorized to edit this adventure" });
+      }
+
+      const updated = await storage.updateAdventure(req.params.id, req.body);
+      res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/adventures/:id", async (req, res) => {
+    try {
+      const playerId = req.headers['x-player-id'] as string || 'default-player';
+      const adventure = await storage.getAdventure(req.params.id);
+      
+      if (!adventure) {
+        return res.status(404).json({ error: "Adventure not found" });
+      }
+
+      if (adventure.createdBy !== playerId) {
+        return res.status(403).json({ error: "Not authorized to delete this adventure" });
+      }
+
+      await storage.deleteAdventure(req.params.id);
+      res.json({ success: true });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -186,6 +240,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Create room
+      const timeline = adventure.timeline as any;
+      const environment = adventure.environment as any;
       const room = await storage.createRoom({
         adventureId: character.adventureId,
         hostId: playerId,
@@ -193,8 +249,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         maxPlayers: 6,
         currentTurn: 0,
         gameState: {
-          timeOfDay: adventure.timeline?.currentTime || 'Day',
-          environment: adventure.environment || {},
+          timeOfDay: timeline?.currentTime || 'Day',
+          environment: environment || {},
           activeEvents: [],
           characters: [],
         },
@@ -329,9 +385,65 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Add AI companion to room
+  app.post("/api/rooms/:roomId/add-ai-companion", async (req, res) => {
+    try {
+      const playerId = req.headers['x-player-id'] as string || 'default-player';
+      const room = await storage.getRoom(req.params.roomId);
+
+      if (!room) {
+        return res.status(404).json({ error: "Room not found" });
+      }
+
+      if (room.hostId !== playerId) {
+        return res.status(403).json({ error: "Only host can add AI companions" });
+      }
+
+      const adventure = await storage.getAdventure(room.adventureId);
+      if (!adventure) {
+        return res.status(404).json({ error: "Adventure not found" });
+      }
+
+      const players = await storage.getRoomPlayers(room.id);
+      if (players.length >= room.maxPlayers) {
+        return res.status(400).json({ error: "Room is full" });
+      }
+
+      // Generate AI companion character
+      const aiCharacterData = await generateAICompanion(adventure);
+      const aiCharacter = await storage.createCharacter({
+        ...aiCharacterData,
+        adventureId: room.adventureId,
+        playerId: `ai-companion-${Date.now()}`,
+        isAI: true,
+      });
+
+      // Add AI companion to room
+      await storage.addPlayerToRoom({
+        roomId: room.id,
+        playerId: aiCharacter.playerId,
+        characterId: aiCharacter.id,
+        isReady: true,
+        isOnline: true,
+      });
+
+      broadcastToRoom(room.id, {
+        type: 'player_joined',
+        roomId: room.id,
+        playerId: aiCharacter.playerId,
+      });
+
+      res.json(aiCharacter);
+    } catch (error: any) {
+      console.error('AI companion creation error:', error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/rooms/:roomId/start", async (req, res) => {
     try {
       const playerId = req.headers['x-player-id'] as string || 'default-player';
+      const { isSinglePlayer } = req.body;
       const room = await storage.getRoom(req.params.roomId);
 
       if (!room) {
@@ -343,16 +455,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const players = await storage.getRoomPlayers(room.id);
-      if (!players.every(p => p.isReady)) {
-        return res.status(400).json({ error: "Not all players are ready" });
+      
+      // For single-player mode, only require host to be ready
+      if (isSinglePlayer) {
+        const hostPlayer = players.find(p => p.playerId === playerId);
+        if (!hostPlayer?.isReady) {
+          return res.status(400).json({ error: "Host must be ready" });
+        }
+      } else {
+        // Multiplayer mode requires all players to be ready
+        if (!players.every(p => p.isReady)) {
+          return res.status(400).json({ error: "Not all players are ready" });
+        }
       }
 
       // Update room status
-      await storage.updateRoom(room.id, { status: 'playing' });
+      await storage.updateRoom(room.id, { 
+        status: 'playing',
+        isSinglePlayer: isSinglePlayer ?? false,
+        lastTurnTime: new Date(),
+      });
 
       // Create initial story message
       const adventure = await storage.getAdventure(room.adventureId);
-      const initialMessage = `Welcome, adventurers! You find yourselves at the beginning of your journey in ${adventure?.name}. ${adventure?.lore?.history || 'The world awaits your exploration.'}`;
+      const lore = adventure?.lore as any;
+      const initialMessage = `Welcome, adventurers! You find yourselves at the beginning of your journey in ${adventure?.name}. ${lore?.history || 'The world awaits your exploration.'}`;
 
       await storage.createStoryMessage({
         roomId: room.id,
@@ -379,6 +506,231 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Helper functions for turn processing
+  const MIN_TURN_DURATION = 6; // seconds
+
+  async function processPlayerTurn(
+    roomId: string,
+    playerId: string,
+    action: string | null,
+    isSkipped: boolean,
+    turnNumber: number,
+    characterId: string | null
+  ) {
+    const turnStartTime = new Date();
+    await storage.createTurn({
+      roomId,
+      turnNumber,
+      playerId,
+      characterId,
+      action: isSkipped ? null : action,
+      isSkipped,
+      turnStartTime,
+      turnEndTime: null,
+      turnDuration: null,
+    });
+  }
+
+  async function resolveMissingTurns(roomId: string, turnNumber: number, allPlayers: any[]) {
+    const room = await storage.getRoom(roomId);
+    if (!room || !room.lastTurnTime) return;
+
+    const elapsedSeconds = (Date.now() - room.lastTurnTime.getTime()) / 1000;
+    
+    if (elapsedSeconds >= MIN_TURN_DURATION) {
+      const submittedTurns = await storage.getTurnsByRoom(roomId, turnNumber);
+      const submittedPlayerIds = new Set(submittedTurns.map(t => t.playerId));
+
+      // Auto-skip players who haven't submitted
+      for (const player of allPlayers) {
+        if (!submittedPlayerIds.has(player.playerId)) {
+          const character = player.characterId ? await storage.getCharacter(player.characterId) : null;
+          if (!character?.isDead) {
+            await processPlayerTurn(roomId, player.playerId, null, true, turnNumber, player.characterId);
+          }
+        }
+      }
+    }
+  }
+
+  async function resolveAITurns(roomId: string, turnNumber: number, adventure: any) {
+    const allPlayers = await storage.getRoomPlayers(roomId);
+    const aiPlayers = allPlayers.filter(p => p.playerId.startsWith('ai-companion-'));
+
+    for (const aiPlayer of aiPlayers) {
+      if (!aiPlayer.characterId) continue;
+
+      const character = await storage.getCharacter(aiPlayer.characterId);
+      if (!character || character.isDead) continue;
+
+      // Get recent story context
+      const recentMessages = await storage.getStoryMessages(roomId);
+      const lastMessages = recentMessages.slice(-3);
+      const situation = lastMessages.map(m => m.content).join(' ');
+
+      // Generate AI action
+      const aiAction = await generateAIAction(adventure, character, situation);
+
+      await processPlayerTurn(roomId, aiPlayer.playerId, aiAction, false, turnNumber, aiPlayer.characterId);
+
+      // Create story message for AI action
+      await storage.createStoryMessage({
+        roomId,
+        turnNumber,
+        type: 'player_action',
+        playerId: aiPlayer.playerId,
+        characterName: character.name,
+        content: aiAction,
+        metadata: { isAI: true },
+      });
+
+      broadcastToRoom(roomId, {
+        type: 'turn_submitted',
+        roomId,
+        playerId: aiPlayer.playerId,
+      });
+    }
+  }
+
+  async function commitTurnResolution(roomId: string) {
+    const room = await storage.getRoom(roomId);
+    if (!room) return;
+
+    const turnStartTime = room.lastTurnTime || new Date();
+    const turnNumber = room.currentTurn + 1;
+
+    try {
+      broadcastToRoom(roomId, {
+        type: 'ai_processing',
+        roomId,
+      });
+
+      // Get adventure and characters
+      const adventure = await storage.getAdventure(room.adventureId);
+      if (!adventure) return;
+
+      const roomPlayers = await storage.getRoomPlayers(roomId);
+      const characters = (await Promise.all(
+        roomPlayers.filter(rp => rp.characterId).map(rp => storage.getCharacter(rp.characterId!))
+      )).filter(c => c && !c.isDead);
+
+      // Get player actions
+      const turns = await storage.getTurnsByRoom(roomId, turnNumber);
+      const playerActions = turns.map(t => ({
+        playerId: t.playerId,
+        action: t.action,
+        isSkipped: t.isSkipped,
+      }));
+
+      // Send AI status
+      sendAIStatus(roomId, {
+        type: 'generating',
+        component: 'Story Response',
+        message: 'AI is processing actions...',
+      });
+
+      // Call AI to advance story
+      const storyUpdate = await advanceStory(adventure, room.gameState, characters, playerActions);
+
+      // Apply character updates and handle deaths
+      if (storyUpdate.characterUpdates) {
+        for (const update of storyUpdate.characterUpdates) {
+          const character = await storage.getCharacter(update.characterId);
+          if (!character) continue;
+
+          // Check for death
+          if (update.isDead && !character.isDead) {
+            await storage.updateCharacter(update.characterId, { isDead: true });
+            
+            // Notify about death
+            await storage.createStoryMessage({
+              roomId,
+              turnNumber,
+              type: 'system',
+              playerId: null,
+              characterName: null,
+              content: `${character.name} has fallen in battle...`,
+              metadata: { characterDeath: true, characterId: update.characterId },
+            });
+
+            broadcastToRoom(roomId, {
+              type: 'player_died',
+              roomId,
+              data: { characterId: update.characterId, characterName: character.name },
+            });
+          } else {
+            // Normal updates
+            await storage.updateCharacter(update.characterId, {
+              stats: update.stats,
+              effects: update.effects,
+              inventory: update.inventory,
+              currentLocation: update.currentLocation,
+            });
+          }
+        }
+      }
+
+      // Update game state
+      const turnEndTime = new Date();
+      const turnDuration = Math.floor((turnEndTime.getTime() - turnStartTime.getTime()) / 1000);
+
+      const currentGameState = room.gameState as Record<string, any>;
+      await storage.updateRoom(roomId, {
+        gameState: {
+          ...currentGameState,
+          ...storyUpdate.gameStateUpdates,
+        },
+        currentTurn: turnNumber,
+        lastTurnTime: new Date(),
+      });
+
+      // Update turn end times
+      for (const turn of turns) {
+        await storage.createTurn({
+          ...turn,
+          turnEndTime,
+          turnDuration,
+        });
+      }
+
+      // Create AI story message
+      await storage.createStoryMessage({
+        roomId,
+        turnNumber,
+        type: 'ai_response',
+        playerId: null,
+        characterName: null,
+        content: storyUpdate.narrative,
+        metadata: {
+          effects: storyUpdate.appliedEffects,
+          gameStateUpdates: storyUpdate.gameStateUpdates,
+        },
+      });
+
+      // Reset player ready status for next turn
+      for (const player of roomPlayers) {
+        await storage.updateRoomPlayer(roomId, player.playerId, { isReady: false });
+      }
+
+      broadcastToRoom(roomId, {
+        type: 'turn_complete',
+        roomId,
+      });
+
+      broadcastToRoom(roomId, {
+        type: 'story_update',
+        roomId,
+      });
+    } catch (error) {
+      console.error('Turn resolution error:', error);
+      broadcastToRoom(roomId, {
+        type: 'ai_status',
+        roomId,
+        data: { type: 'error', message: 'Failed to process turn', component: 'Turn Resolution' },
+      });
+    }
+  }
+
   app.post("/api/rooms/:roomId/turn", async (req, res) => {
     try {
       const { action, isSkipped } = req.body;
@@ -389,6 +741,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Room not found" });
       }
 
+      if (room.status !== 'playing') {
+        return res.status(400).json({ error: "Game is not in progress" });
+      }
+
       const roomPlayer = await storage.getRoomPlayer(room.id, playerId);
       if (!roomPlayer) {
         return res.status(404).json({ error: "Player not in room" });
@@ -396,33 +752,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const character = roomPlayer.characterId ? await storage.getCharacter(roomPlayer.characterId) : null;
 
-      // Create turn
-      await storage.createTurn({
-        roomId: room.id,
-        turnNumber: room.currentTurn + 1,
-        playerId,
-        characterId: roomPlayer.characterId,
-        action: isSkipped ? null : action,
-        isSkipped,
-      });
+      // Check if character is dead
+      if (character?.isDead) {
+        return res.status(403).json({ error: "Dead characters cannot take actions" });
+      }
+
+      const turnNumber = room.currentTurn + 1;
+
+      // Process player turn
+      await processPlayerTurn(room.id, playerId, action, isSkipped, turnNumber, roomPlayer.characterId);
 
       // Create story message for player action
-      if (!isSkipped && action) {
+      if (!isSkipped && action && character) {
         await storage.createStoryMessage({
           roomId: room.id,
-          turnNumber: room.currentTurn + 1,
+          turnNumber,
           type: 'player_action',
           playerId,
-          characterName: character?.name || null,
+          characterName: character.name,
           content: action,
           metadata: null,
         });
       }
 
       // Mark player turn as submitted
-      await storage.updateRoomPlayer(room.id, playerId, {
-        isReady: true, // Reusing isReady for turn submission
-      });
+      await storage.updateRoomPlayer(room.id, playerId, { isReady: true });
 
       broadcastToRoom(room.id, {
         type: 'turn_submitted',
@@ -430,13 +784,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
         playerId,
       });
 
-      // Check if all players have submitted
+      // Get all players
       const allPlayers = await storage.getRoomPlayers(room.id);
-      const allSubmitted = allPlayers.every(p => p.isReady);
+      const alivePlayers = await Promise.all(
+        allPlayers.map(async p => {
+          if (!p.characterId) return null;
+          const char = await storage.getCharacter(p.characterId);
+          return char?.isDead ? null : p;
+        })
+      );
+      const alivePlayersFiltered = alivePlayers.filter(p => p !== null);
+
+      // Check if all alive players have submitted
+      const allSubmitted = alivePlayersFiltered.every(p => p!.isReady);
 
       if (allSubmitted) {
-        // Process turn with AI
-        await processTurn(room.id);
+        // Get adventure for AI turn processing
+        const adventure = await storage.getAdventure(room.adventureId);
+        if (adventure) {
+          // Process AI companion turns
+          await resolveAITurns(room.id, turnNumber, adventure);
+        }
+
+        // Commit turn resolution
+        await commitTurnResolution(room.id);
+      } else {
+        // Check if minimum turn duration has passed - auto-resolve
+        if (room.lastTurnTime) {
+          const elapsedSeconds = (Date.now() - room.lastTurnTime.getTime()) / 1000;
+          if (elapsedSeconds >= MIN_TURN_DURATION) {
+            await resolveMissingTurns(room.id, turnNumber, allPlayers);
+            
+            const adventure = await storage.getAdventure(room.adventureId);
+            if (adventure) {
+              await resolveAITurns(room.id, turnNumber, adventure);
+            }
+            
+            await commitTurnResolution(room.id);
+          }
+        }
       }
 
       res.json({ success: true });
@@ -445,116 +831,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: error.message });
     }
   });
-
-  async function processTurn(roomId: string) {
-    try {
-      const room = await storage.getRoom(roomId);
-      if (!room) return;
-
-      broadcastToRoom(roomId, {
-        type: 'ai_processing',
-        roomId,
-      });
-
-      // Get adventure context
-      const adventure = await storage.getAdventure(room.adventureId);
-      if (!adventure) return;
-
-      // Get all characters in the room
-      const roomPlayers = await storage.getRoomPlayers(roomId);
-      const characters = await Promise.all(
-        roomPlayers.filter(rp => rp.characterId).map(rp => storage.getCharacter(rp.characterId!))
-      );
-
-      // Get player actions for this turn
-      const turns = await storage.getTurnsByRoom(roomId, room.currentTurn + 1);
-      const playerActions = turns.map(t => ({
-        playerId: t.playerId,
-        action: t.action,
-        isSkipped: t.isSkipped,
-      }));
-
-      // Send AI status updates
-      sendAIStatus(roomId, {
-        type: 'generating',
-        component: 'Story Response',
-        message: 'AI is processing player actions...',
-      });
-
-      // Call AI to advance story
-      const storyUpdate = await advanceStory(
-        adventure,
-        room.gameState,
-        characters,
-        playerActions
-      );
-
-      sendAIStatus(roomId, {
-        type: 'applying',
-        component: 'Character Effects',
-        message: 'Applying effects to characters...',
-      });
-
-      // Update characters with new stats/effects
-      if (storyUpdate.characterUpdates) {
-        for (const update of storyUpdate.characterUpdates) {
-          await storage.updateCharacter(update.characterId, {
-            stats: update.stats,
-            effects: update.effects,
-            inventory: update.inventory,
-            currentLocation: update.currentLocation,
-          });
-        }
-      }
-
-      // Update game state
-      if (storyUpdate.gameStateUpdates) {
-        await storage.updateRoom(roomId, {
-          gameState: {
-            ...room.gameState,
-            ...storyUpdate.gameStateUpdates,
-          },
-          currentTurn: room.currentTurn + 1,
-        });
-      }
-
-      // Create AI story message
-      await storage.createStoryMessage({
-        roomId,
-        turnNumber: room.currentTurn + 1,
-        type: 'ai_response',
-        playerId: null,
-        characterName: null,
-        content: storyUpdate.narrative,
-        metadata: {
-          effects: storyUpdate.appliedEffects || [],
-        },
-      });
-
-      // Reset player ready states for next turn
-      for (const player of roomPlayers) {
-        await storage.updateRoomPlayer(roomId, player.playerId, { isReady: false });
-      }
-
-      sendAIStatus(roomId, {
-        type: 'complete',
-        component: 'Turn Processing',
-        message: 'Turn complete!',
-      });
-
-      broadcastToRoom(roomId, {
-        type: 'story_update',
-        roomId,
-      });
-    } catch (error) {
-      console.error('Error processing turn:', error);
-      sendAIStatus(roomId, {
-        type: 'error',
-        component: 'Turn Processing',
-        message: 'An error occurred processing the turn',
-      });
-    }
-  }
 
   return httpServer;
 }

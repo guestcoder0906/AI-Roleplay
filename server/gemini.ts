@@ -84,6 +84,75 @@ Be concise.`;
   return JSON.parse(rawJson);
 }
 
+export async function generateAICompanion(adventureContext: any) {
+  const systemPrompt = `Create an AI companion character for: ${adventureContext.name}
+Generate a unique fantasy character that would make a good adventure companion.
+
+Return JSON:
+{
+  "name": "Name",
+  "class": "Class",
+  "role": "Role",
+  "stats": { "strength": 10, "agility": 10, "intelligence": 10, "wisdom": 10, "charisma": 10, "vitality": 10 },
+  "inventory": [{ "name": "Item", "description": "Brief" }],
+  "skills": ["skill1", "skill2"],
+  "abilities": ["ability1"],
+  "personality": "1 sentence personality trait",
+  "goals": "Brief personal goal",
+  "backstory": "2-3 sentences background",
+  "effects": [],
+  "currentLocation": "${adventureContext.world?.startLocation || 'Starting area'}"
+}
+
+Make them interesting and diverse.`;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    config: {
+      systemInstruction: systemPrompt,
+      responseMimeType: "application/json",
+    },
+    contents: "Generate a unique AI companion character.",
+  });
+
+  const rawJson = response.text;
+  if (!rawJson) {
+    throw new Error("Empty response from AI");
+  }
+
+  return JSON.parse(rawJson);
+}
+
+export async function generateAIAction(
+  adventureContext: any,
+  character: any,
+  currentSituation: string
+) {
+  const systemPrompt = `You are ${character.name}, a ${character.class}.
+Personality: ${character.personality}
+Goal: ${character.goals}
+
+Current situation: ${currentSituation}
+
+Return a single action this character would take in 1-2 sentences.
+Be in character and make it interesting but brief.`;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    config: {
+      systemInstruction: systemPrompt,
+    },
+    contents: "What do you do?",
+  });
+
+  const action = response.text;
+  if (!action) {
+    return "I observe the situation carefully.";
+  }
+
+  return action.trim();
+}
+
 export async function advanceStory(
   adventureContext: any,
   gameState: any,
@@ -98,12 +167,13 @@ Actions: ${JSON.stringify(playerActions.map(a => ({ player: a.playerId, action: 
 Return JSON:
 {
   "narrative": "Brief story update (2-3 sentences)",
-  "characterUpdates": [{ "characterId": "id", "stats": {}, "currentLocation": "location" }],
+  "characterUpdates": [{ "characterId": "id", "stats": {}, "currentLocation": "location", "isDead": false }],
   "gameStateUpdates": { "timeOfDay": "time", "environment": {} },
   "newChecks": [],
   "appliedEffects": []
 }
 
+Check if any character's vitality reaches 0 or below - set isDead to true for them.
 Keep it concise and engaging.`;
 
   const response = await ai.models.generateContent({

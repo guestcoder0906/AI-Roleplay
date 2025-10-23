@@ -21,12 +21,15 @@ export const adventures = pgTable("adventures", {
   interactions: jsonb("interactions").notNull(), // Interaction system rules
   checks: jsonb("checks").notNull(), // Active checks list
   createdAt: timestamp("created_at").defaultNow().notNull(),
-  createdBy: varchar("created_by").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  createdBy: varchar("created_by").notNull(), // Player ID who created this adventure
+  isArchived: boolean("is_archived").notNull().default(false), // Soft delete for adventure library
 });
 
 export const insertAdventureSchema = createInsertSchema(adventures).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertAdventure = z.infer<typeof insertAdventureSchema>;
@@ -49,6 +52,8 @@ export const characters = pgTable("characters", {
   backstory: text("backstory").notNull(),
   effects: jsonb("effects").notNull(), // Active effects with hardcoded attributes
   currentLocation: text("current_location"),
+  isAI: boolean("is_ai").notNull().default(false), // AI companion vs human player
+  isDead: boolean("is_dead").notNull().default(false), // Death state tracking
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -70,6 +75,8 @@ export const rooms = pgTable("rooms", {
   maxPlayers: integer("max_players").notNull().default(6),
   currentTurn: integer("current_turn").notNull().default(0),
   gameState: jsonb("game_state").notNull(), // Current story state, world state, active effects
+  isSinglePlayer: boolean("is_single_player").notNull().default(false), // Allow solo play
+  lastTurnTime: timestamp("last_turn_time"), // Track when last turn was processed
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -110,6 +117,9 @@ export const turns = pgTable("turns", {
   characterId: varchar("character_id").references(() => characters.id),
   action: text("action"), // null if skipped
   isSkipped: boolean("is_skipped").notNull().default(false),
+  turnStartTime: timestamp("turn_start_time"), // When this turn phase started
+  turnEndTime: timestamp("turn_end_time"), // When this turn phase ended
+  turnDuration: integer("turn_duration"), // Duration in seconds
   submittedAt: timestamp("submitted_at").defaultNow().notNull(),
 });
 
@@ -152,7 +162,7 @@ export interface AIStatusUpdate {
 
 // WebSocket Message Types
 export interface WSMessage {
-  type: 'player_joined' | 'player_left' | 'player_ready' | 'turn_submitted' | 'ai_processing' | 'story_update' | 'game_state_update' | 'ai_status';
+  type: 'player_joined' | 'player_left' | 'player_ready' | 'turn_submitted' | 'ai_processing' | 'story_update' | 'game_state_update' | 'ai_status' | 'player_died' | 'turn_complete';
   roomId: string;
   playerId?: string;
   data?: any;

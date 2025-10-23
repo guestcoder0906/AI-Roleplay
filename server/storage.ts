@@ -13,6 +13,9 @@ export interface IStorage {
   createAdventure(adventure: InsertAdventure): Promise<Adventure>;
   getAdventure(id: string): Promise<Adventure | undefined>;
   getAllAdventures(): Promise<Adventure[]>;
+  getAdventuresByPlayer(playerId: string): Promise<Adventure[]>;
+  updateAdventure(id: string, updates: Partial<Adventure>): Promise<Adventure | undefined>;
+  deleteAdventure(id: string): Promise<void>;
 
   // Characters
   createCharacter(character: InsertCharacter): Promise<Character>;
@@ -20,6 +23,7 @@ export interface IStorage {
   getCharactersByAdventure(adventureId: string): Promise<Character[]>;
   getCharacterByPlayer(playerId: string, adventureId: string): Promise<Character | undefined>;
   updateCharacter(id: string, updates: Partial<Character>): Promise<Character | undefined>;
+  deleteCharacter(id: string): Promise<void>;
 
   // Rooms
   createRoom(room: InsertRoom): Promise<Room>;
@@ -69,6 +73,8 @@ export class MemStorage implements IStorage {
       ...insertAdventure,
       id,
       createdAt: new Date(),
+      updatedAt: new Date(),
+      isArchived: insertAdventure.isArchived ?? false,
     };
     this.adventures.set(id, adventure);
     return adventure;
@@ -82,6 +88,28 @@ export class MemStorage implements IStorage {
     return Array.from(this.adventures.values());
   }
 
+  async getAdventuresByPlayer(playerId: string): Promise<Adventure[]> {
+    return Array.from(this.adventures.values()).filter(
+      (adventure) => adventure.createdBy === playerId && !adventure.isArchived
+    );
+  }
+
+  async updateAdventure(id: string, updates: Partial<Adventure>): Promise<Adventure | undefined> {
+    const adventure = this.adventures.get(id);
+    if (!adventure) return undefined;
+    const updated = { ...adventure, ...updates, updatedAt: new Date() };
+    this.adventures.set(id, updated);
+    return updated;
+  }
+
+  async deleteAdventure(id: string): Promise<void> {
+    // Soft delete by marking as archived
+    const adventure = this.adventures.get(id);
+    if (adventure) {
+      this.adventures.set(id, { ...adventure, isArchived: true, updatedAt: new Date() });
+    }
+  }
+
   // Characters
   async createCharacter(insertCharacter: InsertCharacter): Promise<Character> {
     const id = randomUUID();
@@ -89,6 +117,9 @@ export class MemStorage implements IStorage {
       ...insertCharacter,
       id,
       createdAt: new Date(),
+      currentLocation: insertCharacter.currentLocation ?? null,
+      isAI: insertCharacter.isAI ?? false,
+      isDead: insertCharacter.isDead ?? false,
     };
     this.characters.set(id, character);
     return character;
@@ -118,6 +149,10 @@ export class MemStorage implements IStorage {
     return updated;
   }
 
+  async deleteCharacter(id: string): Promise<void> {
+    this.characters.delete(id);
+  }
+
   // Rooms
   async createRoom(insertRoom: InsertRoom): Promise<Room> {
     const id = randomUUID();
@@ -127,6 +162,11 @@ export class MemStorage implements IStorage {
       id,
       code,
       createdAt: new Date(),
+      status: insertRoom.status ?? 'waiting',
+      maxPlayers: insertRoom.maxPlayers ?? 6,
+      currentTurn: insertRoom.currentTurn ?? 0,
+      isSinglePlayer: insertRoom.isSinglePlayer ?? false,
+      lastTurnTime: insertRoom.lastTurnTime ?? null,
     };
     this.rooms.set(id, room);
     return room;
@@ -166,6 +206,9 @@ export class MemStorage implements IStorage {
       ...insertRoomPlayer,
       id,
       joinedAt: new Date(),
+      characterId: insertRoomPlayer.characterId ?? null,
+      isReady: insertRoomPlayer.isReady ?? false,
+      isOnline: insertRoomPlayer.isOnline ?? true,
     };
     this.roomPlayers.set(id, roomPlayer);
     return roomPlayer;
@@ -205,6 +248,12 @@ export class MemStorage implements IStorage {
       ...insertTurn,
       id,
       submittedAt: new Date(),
+      characterId: insertTurn.characterId ?? null,
+      action: insertTurn.action ?? null,
+      isSkipped: insertTurn.isSkipped ?? false,
+      turnStartTime: insertTurn.turnStartTime ?? null,
+      turnEndTime: insertTurn.turnEndTime ?? null,
+      turnDuration: insertTurn.turnDuration ?? null,
     };
     this.turns.set(id, turn);
     return turn;
@@ -232,6 +281,9 @@ export class MemStorage implements IStorage {
       ...insertMessage,
       id,
       createdAt: new Date(),
+      playerId: insertMessage.playerId ?? null,
+      characterName: insertMessage.characterName ?? null,
+      metadata: insertMessage.metadata ?? null,
     };
     this.storyMessages.set(id, message);
     return message;
