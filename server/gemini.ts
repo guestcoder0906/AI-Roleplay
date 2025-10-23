@@ -7,6 +7,36 @@ if (!process.env.GEMINI_API_KEY) {
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 
+async function retryWithBackoff<T>(
+  fn: () => Promise<T>,
+  maxRetries = 3,
+  initialDelay = 1000
+): Promise<T> {
+  let lastError: any;
+  
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error: any) {
+      lastError = error;
+      const isRetryable = error?.message?.includes('503') || 
+                         error?.message?.includes('overloaded') ||
+                         error?.message?.includes('UNAVAILABLE') ||
+                         error?.error?.code === 503;
+      
+      if (!isRetryable || attempt === maxRetries - 1) {
+        throw error;
+      }
+      
+      const delay = initialDelay * Math.pow(2, attempt);
+      console.log(`AI request failed (attempt ${attempt + 1}/${maxRetries}), retrying in ${delay}ms...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  
+  throw lastError;
+}
+
 export async function generateAdventure(prompt: string) {
   const systemPrompt = `You are a creative fantasy world builder. Generate a fantasy adventure world based EXACTLY on the user's request.
 
@@ -195,14 +225,16 @@ IMPORTANT:
 - Set isDead to true if vitality reaches 0 or character dies
 - Make the narrative match the players' actions`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    config: {
-      systemInstruction: systemPrompt,
-      responseMimeType: "application/json",
-    },
-    contents: `Process these player actions and advance the story:\n\n${actionDetails}\n\nRespond to what the players did and describe the consequences.`,
-  });
+  const response = await retryWithBackoff(() => 
+    ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      config: {
+        systemInstruction: systemPrompt,
+        responseMimeType: "application/json",
+      },
+      contents: `Process these player actions and advance the story:\n\n${actionDetails}\n\nRespond to what the players did and describe the consequences.`,
+    })
+  );
 
   const rawJson = response.text;
   if (!rawJson) {
@@ -261,14 +293,16 @@ Examples of VALID actions:
 - "I cast a healing spell" if the character has magic abilities or is a mage
 - Creative uses of existing items/skills`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    config: {
-      systemInstruction: systemPrompt,
-      responseMimeType: "application/json",
-    },
-    contents: `Validate this action: "${action}"\n\nIs this action possible for this character in this situation?`,
-  });
+  const response = await retryWithBackoff(() =>
+    ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      config: {
+        systemInstruction: systemPrompt,
+        responseMimeType: "application/json",
+      },
+      contents: `Validate this action: "${action}"\n\nIs this action possible for this character in this situation?`,
+    })
+  );
 
   const rawJson = response.text;
   if (!rawJson) {
