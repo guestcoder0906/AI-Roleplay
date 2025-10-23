@@ -106,36 +106,48 @@ export default function CreateAdventure() {
     // Clear any existing interval
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
+      intervalRef.current = null;
     }
 
     // Simulate progressive generation
     let currentIndex = 0;
     intervalRef.current = setInterval(() => {
-      if (currentIndex < components.length) {
-        setGenerationStatuses(prev => {
-          const updated = [...prev];
-          if (currentIndex > 0) {
-            updated[currentIndex - 1].status = 'complete';
-            updated[currentIndex - 1].message = `${components[currentIndex - 1]} complete`;
+      setGenerationStatuses(prev => {
+        if (currentIndex >= prev.length) {
+          // Stop if we've gone beyond the array
+          if (intervalRef.current) {
+            clearInterval(intervalRef.current);
+            intervalRef.current = null;
           }
+          return prev;
+        }
+
+        const updated = [...prev];
+        
+        // Mark previous as complete
+        if (currentIndex > 0 && updated[currentIndex - 1]) {
+          updated[currentIndex - 1].status = 'complete';
+          updated[currentIndex - 1].message = `${updated[currentIndex - 1].component} complete`;
+        }
+        
+        // Mark current as generating
+        if (updated[currentIndex]) {
           updated[currentIndex].status = 'generating';
-          updated[currentIndex].message = `Generating ${components[currentIndex]}...`;
-          return updated;
-        });
-        setProgress(Math.round(((currentIndex + 1) / components.length) * 100));
-        currentIndex++;
-      } else {
+          updated[currentIndex].message = `Generating ${updated[currentIndex].component}...`;
+        }
+        
+        return updated;
+      });
+      
+      setProgress(Math.round(((currentIndex + 1) / components.length) * 100));
+      currentIndex++;
+      
+      // Stop when we reach the end
+      if (currentIndex >= components.length) {
         if (intervalRef.current) {
           clearInterval(intervalRef.current);
           intervalRef.current = null;
         }
-        setGenerationStatuses(prev => {
-          const updated = [...prev];
-          updated[components.length - 1].status = 'complete';
-          updated[components.length - 1].message = `${components[components.length - 1]} complete`;
-          return updated;
-        });
-        setProgress(100);
       }
     }, 800);
 

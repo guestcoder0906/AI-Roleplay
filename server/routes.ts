@@ -193,8 +193,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         maxPlayers: 6,
         currentTurn: 0,
         gameState: {
-          timeOfDay: 'Day',
-          environment: adventure.environment,
+          timeOfDay: adventure.timeline?.currentTime || 'Day',
+          environment: adventure.environment || {},
           activeEvents: [],
           characters: [],
         },
