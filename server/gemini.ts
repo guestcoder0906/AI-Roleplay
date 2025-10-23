@@ -212,18 +212,38 @@ ${actionDetails}
 
 Return JSON:
 {
-  "narrative": "Story update describing what happens (2-4 sentences)",
+  "narrative": "Story update describing what happens (3-5 sentences with dynamic progression)",
   "characterUpdates": [{ "characterId": "id", "stats": {}, "currentLocation": "location", "isDead": false }],
   "gameStateUpdates": { "timeOfDay": "time", "environment": {} },
   "newChecks": [],
   "appliedEffects": []
 }
 
-IMPORTANT: 
-- Respond directly to what the players actually did in their actions
-- Update character stats based on what happened (combat, damage, healing)
-- Set isDead to true if vitality reaches 0 or character dies
-- Make the narrative match the players' actions`;
+CRITICAL STORYTELLING RULES:
+1. MAKE THINGS HAPPEN - Every turn MUST have meaningful progression, discoveries, encounters, or consequences
+2. Be DYNAMIC and ACTIVE - Show immediate results and reactions to player actions
+3. Introduce NEW elements frequently: NPCs, challenges, discoveries, choices, environmental changes
+4. Create TENSION and STAKES - Include threats, mysteries, obstacles, or time pressure
+5. VARY the pacing - Mix action, exploration, dialogue, and decision points
+6. Respond DIRECTLY and IMMEDIATELY to what players did - show concrete outcomes
+7. ADVANCE the story - Don't just describe the same situation, push the narrative forward
+8. Update stats MEANINGFULLY when relevant (damage in combat, exhaustion from exertion, gains from success)
+
+AVOID:
+- Passive descriptions with nothing happening
+- Repetitive scenarios without progression
+- Vague outcomes without clear results
+- Static situations where players just "observe" or "prepare"
+
+EXAMPLES OF GOOD TURNS:
+✓ "As you light the room with flames, shadows scatter revealing ancient murals—and something moves in the darkness. A stone guardian awakens, its eyes glowing red. Roll for initiative!"
+✓ "Your sword strikes true! The bandit captain staggers back (-4 vitality), dropping a mysterious key. His allies flee, but you hear reinforcements approaching from the east passage."
+✓ "The spell succeeds brilliantly! The door unlocks with a satisfying click, revealing a treasury filled with gold and artifacts. However, the floor begins to rumble—a trap!"
+
+BAD (avoid these):
+✗ "You light up the room. It's dark and mysterious. You wait to see what happens next."
+✗ "You prepare for whatever comes next and observe your surroundings carefully."
+✗ "Nothing happens this turn. The situation remains the same."`;
 
   const response = await retryWithBackoff(() => 
     ai.models.generateContent({
