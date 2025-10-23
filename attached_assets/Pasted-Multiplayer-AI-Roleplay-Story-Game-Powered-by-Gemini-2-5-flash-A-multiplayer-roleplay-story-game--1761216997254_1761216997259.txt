@@ -1,0 +1,115 @@
+Multiplayer AI Roleplay Story Game (Powered by Gemini 2.5 flash)
+
+A multiplayer roleplay story game powered by AI Gemini 2.5 flash, where players create, host, and play dynamic, AI-driven adventures that evolve intelligently and persistently.
+
+⸻
+
+1. Adventure Creation
+
+Players start by submitting a story prompt. The AI generates a complete adventure realm, including:
+	•	World & Map – regions, towns, dungeons, landmarks, and other locations.
+	•	Lore & History – civilizations, factions, myths, backstory, major historical events.
+	•	Rules & Logic – defines laws of the world, including magic, technology, physics, or absurdity limits.
+	•	Timeline & Time Flow – day/night cycles, timed events, story progression tracking.
+	•	Environment Systems – weather, seasons, terrain types, visibility, hazards, and dynamic environmental effects.
+	•	Starting Locations – initial spawn points or areas for players.
+	•	NPCs & Characters – personalities, dialogue, motives, relationships, roles.
+	•	Creatures & Entities – monsters, animals, spirits, or other beings with behaviors and habitats.
+	•	Items & Equipment – weapons, gear, consumables, artifacts, all with hardcoded attribute effects.
+	•	Events & Quests – main storylines, side quests, random encounters.
+	•	Threats & Challenges – enemies, puzzles, disasters, moral dilemmas.
+	•	Interaction System – defines how player actions, choices, and dialogue affect the story.
+	•	AI Story Engine Setup – framework for tracking world state, story progression, character data, and dynamic updates.
+
+Hardcoded Effects Across All Components:
+	•	Every component in the adventure (places, items, characters, NPCs, events, creatures) has hardcoded attribute effects.
+	•	These effects are applied dynamically, meaning:
+	•	A location may provide bonuses or penalties (e.g., healing in a sanctuary, fatigue in a swamp).
+	•	Items and equipment modify stats or trigger conditions automatically.
+	•	NPCs or creatures have abilities or behavior patterns with built-in effects.
+	•	Events automatically trigger effects on characters, inventory, or world state.
+	•	Effects interact with player stats, environment, and story state in real time.
+
+Storage: All components are saved as organized text files for easy reference, editing, and management.
+
+Real-Time AI Status Updates:
+	•	While generating components, AI displays messages like:
+	•	“Generating Dark Forest location…”
+	•	“Updating Goby stats (Goblin NPC)…”
+	•	“Applying swamp fatigue effect to Alice…”
+
+⸻
+
+2. Character Creation & AI Assistance
+
+Players submit a “who they are” prompt. The AI generates a full character profile, including:
+	•	Name, class, role, starting stats
+	•	Inventory, skills, abilities
+	•	Personality, goals, and backstory
+	•	Hardcoded attribute effects – e.g., race healing, class bonuses, item effects, environmental triggers, all applied dynamically like other components
+
+Players can edit AI-generated characters before confirming. Once confirmed, the character is stored in the adventure folder system.
+
+⸻
+
+3. Server Setup & Multiplayer Interface
+
+The host creates a game server and invites players. Confirmed characters appear in the online player list.
+
+Turn-Based Chat Interface:
+	•	Players submit or skip turns in a chat-like interface.
+	•	Skipped turns advance the story as if the player observed without taking action.
+	•	Once all players have submitted or skipped, AI advances the story and executes updates.
+
+⸻
+
+4. Turn Execution & AI Mechanics
+
+Dynamic Checks System:
+	1.	Current Checks List: AI maintains a list of active checks that must be evaluated each turn.
+	2.	Check Timing: Checks are executed after every turn — after AI story updates and after all players have submitted or skipped.
+	3.	Check Execution Order:
+	•	AI first evaluates all checks that are currently true.
+	•	Checks are executed in an order determined by AI, based on dependencies, contextual relevance, and efficiency.
+	4.	Efficiency & Accuracy: AI processes checks in logical steps to ensure nothing is missed and all effects are applied correctly.
+
+Automatic Updates & Random Outcomes:
+	•	Stats, inventory, abilities, and environmental effects update automatically.
+	•	Random outcomes are calculated internally; players only see results, not rolls.
+	•	Hardcoded effects apply to all components dynamically, influencing and being influenced by stats, environment, and story conditions.
+	•	Checks can be numerical or text-based, triggered dynamically whenever relevant conditions arise.
+
+Time & Environment Tracking:
+	•	Day/night cycles, weather, terrain, and hazards affect stats, abilities, and story events.
+	•	Hardcoded effects on places or other components modify outcomes accordingly (e.g., healing in a sanctuary, slowed movement in mud).
+
+Real-Time AI Status Updates:
+	•	Players see messages indicating what AI is processing, including:
+	•	“Updating Goby stats (Goblin NPC)…”
+	•	“Applying swamp fatigue to Alice…”
+	•	“Generating Dark Forest location with effects…”
+
+Permanent Adventure Progress:
+	•	All story, world, and character changes are saved permanently unless the server is deleted.
+
+⸻
+
+5. Storage & Management
+
+All components — characters, NPCs, items, events, locations, classes, world state — are stored as structured text files in organized folders for:
+	•	Easy reference, editing, and management
+	•	Efficient backup and restoration
+	•	Clear separation of assets and story components
+
+⸻
+
+Key Features Summary
+	•	AI-generated, editable characters with hardcoded attributes
+	•	Hardcoded effects applied dynamically to all components (places, events, items, NPCs, creatures, etc.)
+	•	Dynamic checks system executed after each turn, in AI-determined order
+	•	Turn-based multiplayer chat interface with submit/skip actions
+	•	Automatic, accurate stat and world updates influenced by time, environment, and hardcoded effects
+	•	Internal random outcomes; only results displayed
+	•	Real-time AI status updates for transparency
+	•	Permanent adventure progress
+	•	Structured storage of all components
