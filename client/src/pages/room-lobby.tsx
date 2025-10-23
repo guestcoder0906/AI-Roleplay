@@ -439,7 +439,7 @@ export default function RoomLobby() {
                 </CardHeader>
                 <CardContent>
                   <Button
-                    onClick={() => setLocation(`/create-character?adventureId=${room.adventureId}`)}
+                    onClick={() => setLocation(`/create-character?adventureId=${room.adventureId}&roomId=${roomId}`)}
                     variant="outline"
                     className="w-full"
                     data-testid="button-create-character-lobby"

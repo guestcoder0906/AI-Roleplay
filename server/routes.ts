@@ -387,6 +387,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Assign character to room player
+  app.post("/api/rooms/:roomId/character", async (req, res) => {
+    try {
+      const playerId = req.headers['x-player-id'] as string || 'default-player';
+      const { characterId } = req.body;
+
+      if (!characterId) {
+        return res.status(400).json({ error: "Character ID is required" });
+      }
+
+      const character = await storage.getCharacter(characterId);
+      if (!character) {
+        return res.status(404).json({ error: "Character not found" });
+      }
+
+      const updated = await storage.updateRoomPlayer(req.params.roomId, playerId, {
+        characterId,
+      });
+
+      if (!updated) {
+        return res.status(404).json({ error: "Player not in room" });
+      }
+
+      broadcastToRoom(req.params.roomId, {
+        type: 'player_update',
+        roomId: req.params.roomId,
+        playerId,
+      });
+
+      res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Update room settings (host only)
   app.patch("/api/rooms/:roomId/settings", async (req, res) => {
     try {
@@ -830,8 +865,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
       const alivePlayersFiltered = alivePlayers.filter(p => p !== null);
 
-      // Check if all alive players have submitted
-      const allSubmitted = alivePlayersFiltered.every(p => p!.isReady);
+      // Filter out AI players when checking submissions (only check human players)
+      const aliveHumanPlayers = await Promise.all(
+        alivePlayersFiltered.map(async p => {
+          if (!p!.characterId) return p;
+          const char = await storage.getCharacter(p!.characterId);
+          return char?.isAI ? null : p;
+        })
+      );
+      const aliveHumanPlayersFiltered = aliveHumanPlayers.filter(p => p !== null);
+
+      // Check if all alive human players have submitted
+      const allSubmitted = aliveHumanPlayersFiltered.every(p => p!.isReady);
 
       if (allSubmitted) {
         // Get adventure for AI turn processing

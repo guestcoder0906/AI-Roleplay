@@ -16,6 +16,7 @@ export default function CreateCharacter() {
   const { toast } = useToast();
   const params = new URLSearchParams(window.location.search);
   const adventureId = params.get("adventureId");
+  const roomId = params.get("roomId");
 
   const [characterPrompt, setCharacterPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
@@ -58,12 +59,33 @@ export default function CreateCharacter() {
     mutationFn: async (characterData: any) => {
       return apiRequest("POST", "/api/characters", characterData);
     },
-    onSuccess: (data) => {
-      toast({
-        title: "Character Saved!",
-        description: "Your hero is ready for adventure.",
-      });
-      setLocation(`/room/create?characterId=${data.id}`);
+    onSuccess: async (data) => {
+      // If user came from joining a room, assign character and return to lobby
+      if (roomId) {
+        try {
+          await apiRequest("POST", `/api/rooms/${roomId}/character`, {
+            characterId: data.id,
+          });
+          toast({
+            title: "Character Saved!",
+            description: "Returning to room lobby...",
+          });
+          setLocation(`/room/${roomId}`);
+        } catch (error) {
+          toast({
+            title: "Error",
+            description: "Failed to assign character to room.",
+            variant: "destructive",
+          });
+        }
+      } else {
+        // New character flow - go to room creation
+        toast({
+          title: "Character Saved!",
+          description: "Your hero is ready for adventure.",
+        });
+        setLocation(`/room/create?characterId=${data.id}`);
+      }
     },
     onError: () => {
       toast({
