@@ -2,13 +2,34 @@
 
 ## Overview
 
-This is a multiplayer AI-powered roleplay story game built with React, Express, and PostgreSQL. Players create AI-generated fantasy adventures using Google's Gemini 2.5 Flash, build unique characters, and engage in turn-based multiplayer storytelling sessions. The application features real-time WebSocket communication for live gameplay, dynamic AI-driven narrative generation, and a comprehensive game state management system.
+This is a multiplayer AI-powered roleplay story game built with React, Express, and PostgreSQL. Players create AI-generated fantasy adventures using Google's Gemini 2.5 Flash, build unique characters, and engage in turn-based multiplayer storytelling sessions. The application features real-time WebSocket communication for live gameplay, dynamic AI-driven narrative generation, comprehensive game state management, and AI-powered action validation.
 
 The game flow consists of:
 1. Adventure creation (AI generates complete worlds, NPCs, items, quests, and rules)
 2. Character creation (AI generates character profiles with stats, inventory, and abilities)
-3. Room creation/joining (multiplayer lobbies with join codes)
-4. Turn-based gameplay (players submit actions, AI advances the story)
+3. Room creation/joining (multiplayer lobbies with join codes and AI companions)
+4. Turn-based gameplay (players submit actions with AI validation, AI advances the story)
+
+## Recent Updates (October 23, 2025)
+
+### Turn Processing
+- **Fixed**: Turns now only process when ALL alive human players have submitted/skipped their actions
+- **Removed**: Timer-based auto-resolution that caused premature turn processing
+- **Behavior**: Game waits for all players before advancing the story
+
+### Action Validation
+- **New Feature**: AI validates all player actions before submission
+- Validates actions against character abilities, stats, inventory, skills
+- Checks if actions are possible in current scenario and world rules
+- Rejects impossible actions (e.g., "fly" for humans without magic/wings)
+- Frontend shows validation status and clear error feedback
+
+### Mobile Responsiveness
+- **Optimized**: Gameplay interface now fully responsive for iPad and iPhone
+- Touch-friendly buttons with larger tap targets (min-h-11)
+- Responsive layouts that adapt to screen sizes (vertical stacking on mobile)
+- Reduced padding and optimized spacing for mobile devices
+- Proper text wrapping and truncation for small screens
 
 ## User Preferences
 

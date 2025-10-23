@@ -190,20 +190,21 @@ export default function Gameplay() {
     <div className="h-screen bg-background flex flex-col">
       {/* Header */}
       <div className="border-b bg-card/50 backdrop-blur">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
+        <div className="max-w-7xl mx-auto px-2 sm:px-4 py-2 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setLocation("/")}
               data-testid="button-leave-game"
+              className="shrink-0"
             >
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Leave
+              <ArrowLeft className="w-4 h-4 sm:mr-2" />
+              <span className="hidden sm:inline">Leave</span>
             </Button>
-            <Separator orientation="vertical" className="h-6" />
-            <div className="min-w-0">
-              <h1 className="font-serif text-lg font-bold truncate" data-testid="text-adventure-name">
+            <Separator orientation="vertical" className="h-6 hidden sm:block" />
+            <div className="min-w-0 flex-1">
+              <h1 className="font-serif text-base sm:text-lg font-bold truncate" data-testid="text-adventure-name">
                 {room.adventureName || "Adventure"}
               </h1>
               <p className="text-xs text-muted-foreground">
@@ -212,26 +213,27 @@ export default function Gameplay() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {currentCharacter && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setCharacterViewerOpen(true)}
                 data-testid="button-view-character"
+                className="shrink-0"
               >
-                <FileText className="w-4 h-4 mr-2" />
+                <FileText className="w-4 h-4 sm:mr-2" />
                 <span className="hidden sm:inline">Character Data</span>
               </Button>
             )}
-            <Badge variant="secondary" className="hidden sm:flex items-center gap-1">
+            <Badge variant="secondary" className="hidden md:flex items-center gap-1 shrink-0">
               <Clock className="w-3 h-3" />
-              {timeOfDay}
+              <span className="text-xs">{timeOfDay}</span>
             </Badge>
             {environment.weather && (
-              <Badge variant="secondary" className="hidden sm:flex items-center gap-1">
+              <Badge variant="secondary" className="hidden md:flex items-center gap-1 shrink-0">
                 <Cloud className="w-3 h-3" />
-                {environment.weather}
+                <span className="text-xs">{environment.weather}</span>
               </Badge>
             )}
           </div>
@@ -242,8 +244,8 @@ export default function Gameplay() {
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-1 flex flex-col min-w-0">
           {/* Messages */}
-          <ScrollArea className="flex-1 p-4">
-            <div className="max-w-4xl mx-auto space-y-4">
+          <ScrollArea className="flex-1 p-2 sm:p-4">
+            <div className="max-w-4xl mx-auto space-y-3 sm:space-y-4">
               {messages?.map((message: any, index: number) => (
                 <div
                   key={message.id || index}
@@ -252,18 +254,18 @@ export default function Gameplay() {
                 >
                   {message.type === 'player_action' && (
                     <div className="flex justify-end">
-                      <div className="max-w-2xl">
+                      <div className="max-w-full sm:max-w-2xl w-full sm:w-auto">
                         <div className="flex items-center gap-2 justify-end mb-1">
-                          <span className="text-sm font-medium">{message.characterName}</span>
-                          <Avatar className="w-6 h-6">
+                          <span className="text-sm font-medium truncate">{message.characterName}</span>
+                          <Avatar className="w-6 h-6 shrink-0">
                             <AvatarFallback className="text-xs">
                               {message.characterName?.[0]}
                             </AvatarFallback>
                           </Avatar>
                         </div>
                         <Card className="bg-secondary">
-                          <CardContent className="p-3">
-                            <p className="text-sm">{message.content}</p>
+                          <CardContent className="p-2 sm:p-3">
+                            <p className="text-sm break-words">{message.content}</p>
                           </CardContent>
                         </Card>
                       </div>
@@ -272,7 +274,7 @@ export default function Gameplay() {
 
                   {message.type === 'ai_response' && (
                     <div className="flex justify-start">
-                      <div className="max-w-3xl">
+                      <div className="max-w-full sm:max-w-3xl w-full sm:w-auto">
                         <div className="flex items-center gap-2 mb-1">
                           <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center">
                             <Sparkles className="w-3 h-3 text-primary" />
@@ -280,8 +282,8 @@ export default function Gameplay() {
                           <span className="text-sm font-medium text-primary">AI Storyteller</span>
                         </div>
                         <Card className="bg-primary/5 border-primary/20">
-                          <CardContent className="p-4">
-                            <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                          <CardContent className="p-3 sm:p-4">
+                            <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{message.content}</p>
                             {message.metadata?.effects && (
                               <div className="mt-3 pt-3 border-t border-primary/20">
                                 <div className="flex flex-wrap gap-2">
@@ -311,8 +313,8 @@ export default function Gameplay() {
 
               {aiStatuses.length > 0 && (
                 <div className="flex justify-start">
-                  <Card className="bg-muted/50 max-w-md">
-                    <CardContent className="p-3">
+                  <Card className="bg-muted/50 max-w-full sm:max-w-md w-full sm:w-auto">
+                    <CardContent className="p-2 sm:p-3">
                       <div className="flex items-center gap-2 mb-2">
                         <Loader2 className="w-4 h-4 animate-spin text-primary" />
                         <span className="text-sm font-medium">AI Processing...</span>
@@ -334,7 +336,7 @@ export default function Gameplay() {
           </ScrollArea>
 
           {/* Action Input */}
-          <div className="border-t bg-card/50 backdrop-blur p-4">
+          <div className="border-t bg-card/50 backdrop-blur p-2 sm:p-4">
             <div className="max-w-4xl mx-auto">
               {!hasTurnSubmitted ? (
                 <div className="space-y-3">
@@ -345,7 +347,7 @@ export default function Gameplay() {
                       setAction(e.target.value);
                       setValidationError(null);
                     }}
-                    className="resize-none min-h-24"
+                    className="resize-none min-h-20 sm:min-h-24 text-base"
                     disabled={submitTurnMutation.isPending || validateActionMutation.isPending}
                     data-testid="input-turn-action"
                   />
@@ -354,27 +356,27 @@ export default function Gameplay() {
                       <strong>Invalid Action:</strong> {validationError}
                     </div>
                   )}
-                  <div className="flex gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <Button
                       onClick={handleSubmit}
                       disabled={submitTurnMutation.isPending || validateActionMutation.isPending || !action.trim()}
-                      className="flex-1"
+                      className="flex-1 min-h-11"
                       data-testid="button-submit-turn"
                     >
                       {validateActionMutation.isPending ? (
                         <>
                           <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          Validating...
+                          <span>Validating...</span>
                         </>
                       ) : submitTurnMutation.isPending ? (
                         <>
                           <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          Submitting...
+                          <span>Submitting...</span>
                         </>
                       ) : (
                         <>
                           <Sparkles className="w-4 h-4 mr-2" />
-                          Validate & Submit
+                          <span>Validate & Submit</span>
                         </>
                       )}
                     </Button>
@@ -382,10 +384,11 @@ export default function Gameplay() {
                       onClick={handleSkip}
                       variant="outline"
                       disabled={submitTurnMutation.isPending}
+                      className="sm:w-auto min-h-11"
                       data-testid="button-skip-turn"
                     >
                       <SkipForward className="w-4 h-4 mr-2" />
-                      Skip
+                      <span>Skip</span>
                     </Button>
                   </div>
                 </div>
