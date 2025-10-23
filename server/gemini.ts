@@ -8,26 +8,26 @@ if (!process.env.GEMINI_API_KEY) {
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || "" });
 
 export async function generateAdventure(prompt: string) {
-  const systemPrompt = `You are a creative game master AI for a multiplayer roleplay story game. Generate a complete adventure world based on the user's prompt.
+  const systemPrompt = `Generate a fantasy adventure world. Return JSON only.
 
-Return a JSON object with this structure:
+Structure:
 {
-  "name": "Adventure name",
-  "world": { "regions": [], "locations": [], "map": "description" },
-  "lore": { "history": "...", "factions": [], "myths": [] },
-  "rules": { "magic": "...", "physics": "...", "logic": "..." },
-  "timeline": { "dayNight": "description", "events": [], "time": "current time" },
-  "environment": { "weather": "current", "seasons": [], "hazards": [] },
-  "npcs": [{ "name": "...", "personality": "...", "role": "...", "dialogue": [], "effects": [] }],
-  "creatures": [{ "name": "...", "behavior": "...", "habitat": "...", "effects": [] }],
-  "items": [{ "name": "...", "description": "...", "effects": [] }],
-  "quests": [{ "title": "...", "description": "...", "objectives": [] }],
-  "threats": [{ "name": "...", "description": "..." }],
-  "interactions": { "rules": "...", "system": "..." },
+  "name": "Short adventure name",
+  "world": { "description": "Brief world description", "startLocation": "starting area" },
+  "lore": { "history": "2-3 sentences", "mainConflict": "primary threat" },
+  "rules": { "magic": "brief description" },
+  "timeline": { "currentTime": "time of day" },
+  "environment": { "weather": "current weather" },
+  "npcs": [{ "name": "Name", "role": "Role" }],
+  "creatures": [{ "name": "Name", "type": "Type" }],
+  "items": [{ "name": "Item", "description": "Brief" }],
+  "quests": [{ "title": "Quest title", "description": "Brief goal" }],
+  "threats": [{ "name": "Threat name" }],
+  "interactions": { "rules": "Basic interaction rules" },
   "checks": []
 }
 
-Make it creative, detailed, and immersive. Include hardcoded effects for items, NPCs, creatures, and locations.`;
+Keep it concise and focused.`;
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
@@ -47,27 +47,25 @@ Make it creative, detailed, and immersive. Include hardcoded effects for items, 
 }
 
 export async function generateCharacter(adventureContext: any, characterPrompt: string) {
-  const systemPrompt = `You are a character creation AI for a roleplay game. Generate a complete character profile based on the user's description.
+  const systemPrompt = `Create a character for: ${adventureContext.name}
 
-Adventure context: ${JSON.stringify(adventureContext, null, 2)}
-
-Return a JSON object with this structure:
+Return JSON:
 {
-  "name": "Character name",
-  "class": "Class/profession",
-  "role": "Role in the party",
+  "name": "Name",
+  "class": "Class",
+  "role": "Role",
   "stats": { "strength": 10, "agility": 10, "intelligence": 10, "wisdom": 10, "charisma": 10, "vitality": 10 },
-  "inventory": [{ "name": "...", "description": "...", "effects": [] }],
-  "skills": ["skill1", "skill2", "skill3"],
-  "abilities": ["ability1", "ability2"],
-  "personality": "Personality description",
-  "goals": "Character goals",
-  "backstory": "Detailed backstory",
+  "inventory": [{ "name": "Item", "description": "Brief" }],
+  "skills": ["skill1", "skill2"],
+  "abilities": ["ability1"],
+  "personality": "1 sentence",
+  "goals": "Brief goal",
+  "backstory": "2-3 sentences",
   "effects": [],
-  "currentLocation": "Starting location"
+  "currentLocation": "${adventureContext.world?.startLocation || 'Starting area'}"
 }
 
-Make the character fit the adventure world and be balanced with interesting abilities.`;
+Be concise.`;
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
@@ -92,33 +90,21 @@ export async function advanceStory(
   characters: any[],
   playerActions: any[]
 ) {
-  const systemPrompt = `You are the AI Game Master for a multiplayer roleplay story game. Process player turns and advance the story.
+  const systemPrompt = `Game Master AI. Advance story based on player actions.
 
-Adventure World: ${JSON.stringify(adventureContext, null, 2)}
+World: ${adventureContext.name}
+Actions: ${JSON.stringify(playerActions.map(a => ({ player: a.playerId, action: a.action })))}
 
-Current Game State: ${JSON.stringify(gameState, null, 2)}
-
-Characters: ${JSON.stringify(characters, null, 2)}
-
-Player Actions: ${JSON.stringify(playerActions, null, 2)}
-
-Your tasks:
-1. Narrate what happens based on player actions
-2. Evaluate active checks and apply effects
-3. Update character stats, inventory, and effects based on events
-4. Update environment (time, weather, location changes)
-5. Trigger new events or encounters if appropriate
-
-Return a JSON object with this structure:
+Return JSON:
 {
-  "narrative": "Story narration of what happened...",
-  "characterUpdates": [{ "characterId": "...", "stats": {...}, "effects": [...], "inventory": [...], "currentLocation": "..." }],
-  "gameStateUpdates": { "timeOfDay": "...", "environment": {...}, "activeEvents": [...] },
-  "newChecks": ["check1", "check2"],
-  "appliedEffects": ["Effect on X", "Effect on Y"]
+  "narrative": "Brief story update (2-3 sentences)",
+  "characterUpdates": [{ "characterId": "id", "stats": {}, "currentLocation": "location" }],
+  "gameStateUpdates": { "timeOfDay": "time", "environment": {} },
+  "newChecks": [],
+  "appliedEffects": []
 }
 
-Be creative, dramatic, and fair. Apply hardcoded effects from items, locations, NPCs, and the environment.`;
+Keep it concise and engaging.`;
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",

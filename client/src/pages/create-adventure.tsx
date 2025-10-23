@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,12 +30,25 @@ export default function CreateAdventure() {
   const [adventureId, setAdventureId] = useState<string | null>(null);
   const [generatedAdventure, setGeneratedAdventure] = useState<any>(null);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+      }
+    };
+  }, []);
 
   const createMutation = useMutation({
     mutationFn: async (adventurePrompt: string) => {
       return apiRequest("POST", "/api/adventures", { prompt: adventurePrompt });
     },
     onSuccess: (data) => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
       setAdventureId(data.id);
       setGeneratedAdventure(data);
       toast({
@@ -44,6 +57,12 @@ export default function CreateAdventure() {
       });
     },
     onError: (error: any) => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      setGenerationStatuses([]);
+      setProgress(0);
       toast({
         title: "Creation Failed",
         description: error.message || "Failed to generate adventure. Please try again.",
@@ -84,9 +103,14 @@ export default function CreateAdventure() {
     }));
     setGenerationStatuses(statuses);
 
+    // Clear any existing interval
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+    }
+
     // Simulate progressive generation
     let currentIndex = 0;
-    const interval = setInterval(() => {
+    intervalRef.current = setInterval(() => {
       if (currentIndex < components.length) {
         setGenerationStatuses(prev => {
           const updated = [...prev];
@@ -101,7 +125,10 @@ export default function CreateAdventure() {
         setProgress(Math.round(((currentIndex + 1) / components.length) * 100));
         currentIndex++;
       } else {
-        clearInterval(interval);
+        if (intervalRef.current) {
+          clearInterval(intervalRef.current);
+          intervalRef.current = null;
+        }
         setGenerationStatuses(prev => {
           const updated = [...prev];
           updated[components.length - 1].status = 'complete';
@@ -258,7 +285,9 @@ export default function CreateAdventure() {
                       </CollapsibleTrigger>
                       <CollapsibleContent className="p-4 mt-2 rounded-lg bg-card border">
                         <pre className="text-sm whitespace-pre-wrap font-mono">
-                          {JSON.stringify(generatedAdventure[section], null, 2)}
+                          {generatedAdventure[section] 
+                            ? JSON.stringify(generatedAdventure[section], null, 2)
+                            : 'No data available'}
                         </pre>
                       </CollapsibleContent>
                     </Collapsible>
