@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
 import Home from "@/pages/home";
+import Adventures from "@/pages/adventures";
 import CreateAdventure from "@/pages/create-adventure";
 import CreateCharacter from "@/pages/create-character";
 import JoinRoom from "@/pages/join-room";
@@ -18,6 +19,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/adventures" component={Adventures} />
       <Route path="/create-adventure" component={CreateAdventure} />
       <Route path="/create-character" component={CreateCharacter} />
       <Route path="/join-room" component={JoinRoom} />
