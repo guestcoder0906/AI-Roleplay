@@ -12,10 +12,25 @@ The game flow consists of:
 
 ## Recent Updates (October 23, 2025)
 
+### UI Fixes
+- **Fixed**: Widescreen header layout no longer condensed or overlapping
+- Improved spacing on large screens (lg: 1024px+) with better padding and gaps
+- Time/Weather badges now only show on large screens to prevent overlap
+- Added flex-wrap for responsive header elements
+
+### AI Story Pacing
+- **Improved**: AI now fully executes player actions with concrete outcomes every turn
+- AI completes actions instead of stalling with "you begin to..." responses
+- Every turn has meaningful progression (discoveries, encounters, consequences)
+- Dynamic responses with immediate results and new story elements
+- Stats updated based on actions (combat damage, healing, exhaustion)
+- Death mechanics properly applied when vitality reaches 0
+
 ### Turn Processing
 - **Fixed**: Turns now only process when ALL alive human players have submitted/skipped their actions
 - **Removed**: Timer-based auto-resolution that caused premature turn processing
 - **Behavior**: Game waits for all players before advancing the story
+- **Retry Logic**: Automatic retry with exponential backoff for AI service overload
 
 ### Action Validation
 - **New Feature**: AI validates all player actions before submission

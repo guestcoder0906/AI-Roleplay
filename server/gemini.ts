@@ -220,30 +220,35 @@ Return JSON:
 }
 
 CRITICAL STORYTELLING RULES:
-1. MAKE THINGS HAPPEN - Every turn MUST have meaningful progression, discoveries, encounters, or consequences
-2. Be DYNAMIC and ACTIVE - Show immediate results and reactions to player actions
-3. Introduce NEW elements frequently: NPCs, challenges, discoveries, choices, environmental changes
-4. Create TENSION and STAKES - Include threats, mysteries, obstacles, or time pressure
-5. VARY the pacing - Mix action, exploration, dialogue, and decision points
-6. Respond DIRECTLY and IMMEDIATELY to what players did - show concrete outcomes
-7. ADVANCE the story - Don't just describe the same situation, push the narrative forward
-8. Update stats MEANINGFULLY when relevant (damage in combat, exhaustion from exertion, gains from success)
+1. FULLY EXECUTE player actions - Don't just acknowledge what they tried, COMPLETE the action and show the results
+2. MAKE THINGS HAPPEN - Every turn MUST have meaningful progression, discoveries, encounters, or consequences
+3. Be DYNAMIC and ACTIVE - Show immediate, concrete results and reactions to player actions
+4. Introduce NEW elements frequently: NPCs, challenges, discoveries, choices, environmental changes
+5. Create TENSION and STAKES - Include threats, mysteries, obstacles, or time pressure
+6. VARY the pacing - Mix action, exploration, dialogue, and decision points
+7. ADVANCE the story - Don't stall or delay, push the narrative forward with completed actions
+8. Respond DIRECTLY to what the players actually did in their actions
+9. Update character stats based on what happened (combat damage, healing, exhaustion, stat changes)
+10. Set isDead to true if vitality reaches 0 or character dies
+11. Make the narrative match the players' actions - describe what they did and what happened as a result
 
 AVOID:
+- Stalling actions or saying "you begin to..." without completing the action
 - Passive descriptions with nothing happening
+- Just acknowledging what players tried without showing outcomes
 - Repetitive scenarios without progression
 - Vague outcomes without clear results
 - Static situations where players just "observe" or "prepare"
 
-EXAMPLES OF GOOD TURNS:
-✓ "As you light the room with flames, shadows scatter revealing ancient murals—and something moves in the darkness. A stone guardian awakens, its eyes glowing red. Roll for initiative!"
-✓ "Your sword strikes true! The bandit captain staggers back (-4 vitality), dropping a mysterious key. His allies flee, but you hear reinforcements approaching from the east passage."
-✓ "The spell succeeds brilliantly! The door unlocks with a satisfying click, revealing a treasury filled with gold and artifacts. However, the floor begins to rumble—a trap!"
+EXAMPLES OF GOOD TURNS (actions fully executed):
+✓ "Your flames illuminate the entire chamber, revealing ancient murals depicting a forgotten war. As the light spreads, a stone guardian in the corner suddenly grinds to life, its eyes blazing red as it raises its massive sword toward you!"
+✓ "You draw your sword and swing hard at the bandit captain. The blade connects with a solid hit, cutting deep into his shoulder (-5 vitality). He cries out, drops a brass key, and his men scatter in fear. You hear boots thundering from the east—more bandits incoming!"
+✓ "Your investigation of the ruins reveals a hidden entrance beneath the vines. You push through and discover a spiral staircase descending into darkness. Strange glowing symbols pulse on the walls, and you hear faint whispers echoing from below."
 
-BAD (avoid these):
-✗ "You light up the room. It's dark and mysterious. You wait to see what happens next."
-✗ "You prepare for whatever comes next and observe your surroundings carefully."
-✗ "Nothing happens this turn. The situation remains the same."`;
+BAD (avoid these - incomplete actions):
+✗ "You start to light up the room and begin looking around. You notice it's dark."
+✗ "You prepare to examine the area more carefully and wait to see what you find."
+✗ "You attempt to search but nothing happens this turn. The situation remains unclear."`;
 
   const response = await retryWithBackoff(() => 
     ai.models.generateContent({
