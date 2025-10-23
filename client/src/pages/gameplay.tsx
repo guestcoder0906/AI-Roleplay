@@ -35,6 +35,7 @@ export default function Gameplay() {
   const [aiStatuses, setAiStatuses] = useState<any[]>([]);
   const [statsOpen, setStatsOpen] = useState(true);
   const [characterViewerOpen, setCharacterViewerOpen] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [ws, setWs] = useState<WebSocket | null>(null);
 
@@ -64,6 +65,14 @@ export default function Gameplay() {
     enabled: !!currentPlayerData?.characterId,
   });
 
+  const validateActionMutation = useMutation({
+    mutationFn: async (actionToValidate: string) => {
+      return apiRequest("POST", `/api/rooms/${roomId}/validate-action`, {
+        action: actionToValidate,
+      });
+    },
+  });
+
   const submitTurnMutation = useMutation({
     mutationFn: async (turnAction: string | null) => {
       return apiRequest("POST", `/api/rooms/${roomId}/turn`, {
@@ -73,6 +82,7 @@ export default function Gameplay() {
     },
     onSuccess: () => {
       setAction("");
+      setValidationError(null);
       queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId, "messages"] });
       toast({
         title: "Turn Submitted",
@@ -119,7 +129,7 @@ export default function Gameplay() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!action.trim()) {
       toast({
         title: "Action Required",
@@ -128,7 +138,34 @@ export default function Gameplay() {
       });
       return;
     }
-    submitTurnMutation.mutate(action);
+
+    // Clear previous validation error
+    setValidationError(null);
+
+    try {
+      // Validate the action first
+      const validation: any = await validateActionMutation.mutateAsync(action);
+      
+      if (!validation.isValid) {
+        // Action is invalid - show error and don't submit
+        setValidationError(validation.reason);
+        toast({
+          title: "Invalid Action",
+          description: validation.reason,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Action is valid - submit the turn
+      submitTurnMutation.mutate(action);
+    } catch (error: any) {
+      toast({
+        title: "Validation Error",
+        description: "Could not validate action. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleSkip = () => {
@@ -304,27 +341,40 @@ export default function Gameplay() {
                   <Textarea
                     placeholder="Describe your character's action..."
                     value={action}
-                    onChange={(e) => setAction(e.target.value)}
+                    onChange={(e) => {
+                      setAction(e.target.value);
+                      setValidationError(null);
+                    }}
                     className="resize-none min-h-24"
-                    disabled={submitTurnMutation.isPending}
+                    disabled={submitTurnMutation.isPending || validateActionMutation.isPending}
                     data-testid="input-turn-action"
                   />
+                  {validationError && (
+                    <div className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded p-2" data-testid="text-validation-error">
+                      <strong>Invalid Action:</strong> {validationError}
+                    </div>
+                  )}
                   <div className="flex gap-2">
                     <Button
                       onClick={handleSubmit}
-                      disabled={submitTurnMutation.isPending || !action.trim()}
+                      disabled={submitTurnMutation.isPending || validateActionMutation.isPending || !action.trim()}
                       className="flex-1"
                       data-testid="button-submit-turn"
                     >
-                      {submitTurnMutation.isPending ? (
+                      {validateActionMutation.isPending ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Validating...
+                        </>
+                      ) : submitTurnMutation.isPending ? (
                         <>
                           <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                           Submitting...
                         </>
                       ) : (
                         <>
-                          <Send className="w-4 h-4 mr-2" />
-                          Submit Turn
+                          <Sparkles className="w-4 h-4 mr-2" />
+                          Validate & Submit
                         </>
                       )}
                     </Button>

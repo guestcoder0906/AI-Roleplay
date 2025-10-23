@@ -211,3 +211,69 @@ IMPORTANT:
 
   return JSON.parse(rawJson);
 }
+
+export async function validateAction(
+  character: any,
+  action: string,
+  adventure: any,
+  recentStory: string
+) {
+  const systemPrompt = `You are a game master validating if a player's action is possible.
+
+Character:
+- Name: ${character.name}
+- Class: ${character.class}
+- Stats: ${JSON.stringify(character.stats)}
+- Inventory: ${JSON.stringify(character.inventory)}
+- Skills: ${JSON.stringify(character.skills)}
+- Abilities: ${JSON.stringify(character.abilities)}
+- Location: ${character.currentLocation}
+
+Game World: ${adventure.name}
+World Rules: ${JSON.stringify(adventure.rules)}
+
+Current Situation:
+${recentStory}
+
+Validate if this action is possible: "${action}"
+
+Return JSON with this structure:
+{
+  "isValid": boolean,
+  "reason": "Brief explanation of why the action is valid or invalid"
+}
+
+Rules for validation:
+1. Check if the character has the physical ability to perform the action (e.g., can't fly without magic/wings/items)
+2. Check if they have necessary items, skills, or abilities
+3. Check if the action makes sense in the current context and location
+4. Check if it violates the world's rules (e.g., using magic in a non-magic world)
+5. Be reasonable - allow creative actions that make sense for the character
+
+Examples of INVALID actions:
+- "I fly to the moon" when you're a normal human with no flying ability
+- "I cast fireball" when you have no magic abilities or items
+- "I pull out a laser gun" in a medieval fantasy world with no technology
+
+Examples of VALID actions:
+- "I climb the wall" if the character has reasonable strength/agility
+- "I search the room for clues" - anyone can try this
+- "I cast a healing spell" if the character has magic abilities or is a mage
+- Creative uses of existing items/skills`;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    config: {
+      systemInstruction: systemPrompt,
+      responseMimeType: "application/json",
+    },
+    contents: `Validate this action: "${action}"\n\nIs this action possible for this character in this situation?`,
+  });
+
+  const rawJson = response.text;
+  if (!rawJson) {
+    throw new Error("Empty response from AI");
+  }
+
+  return JSON.parse(rawJson);
+}

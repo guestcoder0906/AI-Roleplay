@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { generateAdventure, generateCharacter, advanceStory, generateAICompanion, generateAIAction } from "./gemini";
+import { generateAdventure, generateCharacter, advanceStory, generateAICompanion, generateAIAction, validateAction } from "./gemini";
 import type { WSMessage, AIStatusUpdate } from "@shared/schema";
 
 // WebSocket clients management
@@ -812,6 +812,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   }
 
+  app.post("/api/rooms/:roomId/validate-action", async (req, res) => {
+    try {
+      const { action } = req.body;
+      const playerId = req.headers['x-player-id'] as string || 'default-player';
+      const room = await storage.getRoom(req.params.roomId);
+
+      if (!room) {
+        return res.status(404).json({ error: "Room not found" });
+      }
+
+      if (room.status !== 'playing') {
+        return res.status(400).json({ error: "Game is not in progress" });
+      }
+
+      const roomPlayer = await storage.getRoomPlayer(room.id, playerId);
+      if (!roomPlayer) {
+        return res.status(404).json({ error: "Player not in room" });
+      }
+
+      const character = roomPlayer.characterId ? await storage.getCharacter(roomPlayer.characterId) : null;
+      if (!character) {
+        return res.status(404).json({ error: "Character not found" });
+      }
+
+      // Get adventure context
+      const adventure = await storage.getAdventure(room.adventureId);
+      if (!adventure) {
+        return res.status(404).json({ error: "Adventure not found" });
+      }
+
+      // Get recent story context
+      const recentMessages = await storage.getStoryMessages(room.id);
+      const lastMessages = recentMessages.slice(-5);
+      const recentStory = lastMessages.map(m => 
+        m.type === 'player_action' 
+          ? `${m.characterName}: ${m.content}`
+          : m.content
+      ).join('\n');
+
+      // Validate the action with AI
+      const validation = await validateAction(character, action, adventure, recentStory);
+
+      res.json(validation);
+    } catch (error: any) {
+      console.error('Action validation error:', error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/rooms/:roomId/turn", async (req, res) => {
     try {
       const { action, isSkipped } = req.body;
@@ -899,21 +948,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         // Commit turn resolution
         await commitTurnResolution(room.id);
-      } else {
-        // Check if minimum turn duration has passed - auto-resolve
-        if (room.lastTurnTime) {
-          const elapsedSeconds = (Date.now() - room.lastTurnTime.getTime()) / 1000;
-          if (elapsedSeconds >= MIN_TURN_DURATION) {
-            await resolveMissingTurns(room.id, turnNumber, allPlayers);
-            
-            const adventure = await storage.getAdventure(room.adventureId);
-            if (adventure) {
-              await resolveAITurns(room.id, turnNumber, adventure);
-            }
-            
-            await commitTurnResolution(room.id);
-          }
-        }
       }
 
       res.json({ success: true });
