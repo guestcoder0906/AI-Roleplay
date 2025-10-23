@@ -1,0 +1,419 @@
+import { useState, useEffect, useRef } from "react";
+import { useRoute, useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { ArrowLeft, Send, SkipForward, Loader2, Sparkles, Clock, MapPin, Cloud } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Progress } from "@/components/ui/progress";
+
+export default function Gameplay() {
+  const [, params] = useRoute("/game/:roomId");
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const roomId = params?.roomId;
+
+  const [action, setAction] = useState("");
+  const [aiStatuses, setAiStatuses] = useState<any[]>([]);
+  const [statsOpen, setStatsOpen] = useState(true);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [ws, setWs] = useState<WebSocket | null>(null);
+
+  const { data: room } = useQuery({
+    queryKey: ["/api/rooms", roomId],
+    enabled: !!roomId,
+    refetchInterval: 3000,
+  });
+
+  const { data: messages } = useQuery({
+    queryKey: ["/api/rooms", roomId, "messages"],
+    enabled: !!roomId,
+    refetchInterval: 2000,
+  });
+
+  const { data: players } = useQuery({
+    queryKey: ["/api/rooms", roomId, "players"],
+    enabled: !!roomId,
+    refetchInterval: 3000,
+  });
+
+  const currentPlayerId = sessionStorage.getItem("playerId");
+  const currentPlayerData = players?.find((p: any) => p.playerId === currentPlayerId);
+  
+  const { data: currentCharacter } = useQuery({
+    queryKey: ["/api/characters", currentPlayerData?.characterId],
+    enabled: !!currentPlayerData?.characterId,
+  });
+
+  const submitTurnMutation = useMutation({
+    mutationFn: async (turnAction: string | null) => {
+      return apiRequest("POST", `/api/rooms/${roomId}/turn`, {
+        action: turnAction,
+        isSkipped: !turnAction,
+      });
+    },
+    onSuccess: () => {
+      setAction("");
+      queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId, "messages"] });
+      toast({
+        title: "Turn Submitted",
+        description: "Waiting for other players...",
+      });
+    },
+  });
+
+  useEffect(() => {
+    if (!roomId) return;
+
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    const socket = new WebSocket(wsUrl);
+
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ type: 'join_game', roomId }));
+    };
+
+    socket.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      
+      if (message.type === 'ai_status') {
+        setAiStatuses(prev => [...prev, message.data].slice(-5));
+      } else if (message.type === 'story_update') {
+        queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId, "messages"] });
+        if (currentPlayerData?.characterId) {
+          queryClient.invalidateQueries({ queryKey: ["/api/characters", currentPlayerData.characterId] });
+        }
+        setAiStatuses([]);
+      } else if (message.type === 'turn_submitted') {
+        queryClient.invalidateQueries({ queryKey: ["/api/rooms", roomId, "players"] });
+      }
+    };
+
+    setWs(socket);
+
+    return () => {
+      socket.close();
+    };
+  }, [roomId]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  const handleSubmit = () => {
+    if (!action.trim()) {
+      toast({
+        title: "Action Required",
+        description: "Please describe what your character does.",
+        variant: "destructive",
+      });
+      return;
+    }
+    submitTurnMutation.mutate(action);
+  };
+
+  const handleSkip = () => {
+    submitTurnMutation.mutate(null);
+  };
+
+  const hasTurnSubmitted = currentPlayerData?.hasTurnSubmitted;
+
+  const gameState = room?.gameState || {};
+  const environment = gameState.environment || {};
+  const timeOfDay = gameState.timeOfDay || "Day";
+
+  if (!room) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen bg-background flex flex-col">
+      {/* Header */}
+      <div className="border-b bg-card/50 backdrop-blur">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLocation("/")}
+              data-testid="button-leave-game"
+            >
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Leave
+            </Button>
+            <Separator orientation="vertical" className="h-6" />
+            <div className="min-w-0">
+              <h1 className="font-serif text-lg font-bold truncate" data-testid="text-adventure-name">
+                {room.adventureName || "Adventure"}
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Turn {room.currentTurn || 0}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Badge variant="secondary" className="hidden sm:flex items-center gap-1">
+              <Clock className="w-3 h-3" />
+              {timeOfDay}
+            </Badge>
+            {environment.weather && (
+              <Badge variant="secondary" className="hidden sm:flex items-center gap-1">
+                <Cloud className="w-3 h-3" />
+                {environment.weather}
+              </Badge>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* Messages */}
+          <ScrollArea className="flex-1 p-4">
+            <div className="max-w-4xl mx-auto space-y-4">
+              {messages?.map((message: any, index: number) => (
+                <div
+                  key={message.id || index}
+                  className={message.type === 'ai_response' ? "space-y-2" : ""}
+                  data-testid={`message-${index}`}
+                >
+                  {message.type === 'player_action' && (
+                    <div className="flex justify-end">
+                      <div className="max-w-2xl">
+                        <div className="flex items-center gap-2 justify-end mb-1">
+                          <span className="text-sm font-medium">{message.characterName}</span>
+                          <Avatar className="w-6 h-6">
+                            <AvatarFallback className="text-xs">
+                              {message.characterName?.[0]}
+                            </AvatarFallback>
+                          </Avatar>
+                        </div>
+                        <Card className="bg-secondary">
+                          <CardContent className="p-3">
+                            <p className="text-sm">{message.content}</p>
+                          </CardContent>
+                        </Card>
+                      </div>
+                    </div>
+                  )}
+
+                  {message.type === 'ai_response' && (
+                    <div className="flex justify-start">
+                      <div className="max-w-3xl">
+                        <div className="flex items-center gap-2 mb-1">
+                          <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center">
+                            <Sparkles className="w-3 h-3 text-primary" />
+                          </div>
+                          <span className="text-sm font-medium text-primary">AI Storyteller</span>
+                        </div>
+                        <Card className="bg-primary/5 border-primary/20">
+                          <CardContent className="p-4">
+                            <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                            {message.metadata?.effects && (
+                              <div className="mt-3 pt-3 border-t border-primary/20">
+                                <div className="flex flex-wrap gap-2">
+                                  {message.metadata.effects.map((effect: string, i: number) => (
+                                    <Badge key={i} variant="outline" className="text-xs">
+                                      {effect}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </CardContent>
+                        </Card>
+                      </div>
+                    </div>
+                  )}
+
+                  {message.type === 'system' && (
+                    <div className="flex justify-center">
+                      <Badge variant="secondary" className="text-xs">
+                        {message.content}
+                      </Badge>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {aiStatuses.length > 0 && (
+                <div className="flex justify-start">
+                  <Card className="bg-muted/50 max-w-md">
+                    <CardContent className="p-3">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                        <span className="text-sm font-medium">AI Processing...</span>
+                      </div>
+                      <div className="space-y-1">
+                        {aiStatuses.map((status, i) => (
+                          <p key={i} className="text-xs text-muted-foreground italic">
+                            {status.message}
+                          </p>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+          </ScrollArea>
+
+          {/* Action Input */}
+          <div className="border-t bg-card/50 backdrop-blur p-4">
+            <div className="max-w-4xl mx-auto">
+              {!hasTurnSubmitted ? (
+                <div className="space-y-3">
+                  <Textarea
+                    placeholder="Describe your character's action..."
+                    value={action}
+                    onChange={(e) => setAction(e.target.value)}
+                    className="resize-none min-h-24"
+                    disabled={submitTurnMutation.isPending}
+                    data-testid="input-turn-action"
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={handleSubmit}
+                      disabled={submitTurnMutation.isPending || !action.trim()}
+                      className="flex-1"
+                      data-testid="button-submit-turn"
+                    >
+                      {submitTurnMutation.isPending ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Submitting...
+                        </>
+                      ) : (
+                        <>
+                          <Send className="w-4 h-4 mr-2" />
+                          Submit Turn
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      onClick={handleSkip}
+                      variant="outline"
+                      disabled={submitTurnMutation.isPending}
+                      data-testid="button-skip-turn"
+                    >
+                      <SkipForward className="w-4 h-4 mr-2" />
+                      Skip
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 bg-muted rounded-lg text-center">
+                  <Loader2 className="w-6 h-6 animate-spin text-primary mx-auto mb-2" />
+                  <p className="text-sm font-medium">Turn Submitted</p>
+                  <p className="text-xs text-muted-foreground">Waiting for other players...</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Stats Sidebar */}
+        <div className="w-80 border-l bg-card/30 backdrop-blur overflow-y-auto hidden lg:block">
+          <div className="p-4 space-y-4">
+            {/* Character Stats */}
+            {currentCharacter && (
+              <Card data-testid="card-character-stats">
+                <CardHeader>
+                  <CardTitle className="text-base">{currentCharacter.name}</CardTitle>
+                  <p className="text-sm text-muted-foreground">{currentCharacter.class}</p>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {currentCharacter.stats && (
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground mb-2">Stats</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {Object.entries(currentCharacter.stats).map(([stat, value]: [string, any]) => (
+                          <div key={stat} className="p-2 rounded bg-muted/50">
+                            <p className="text-xs text-muted-foreground uppercase">{stat}</p>
+                            <p className="text-lg font-mono font-bold">{value}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {currentCharacter.effects && currentCharacter.effects.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground mb-2">Active Effects</p>
+                      <div className="flex flex-wrap gap-1">
+                        {currentCharacter.effects.map((effect: any, i: number) => (
+                          <Badge key={i} variant="outline" className="text-xs">
+                            {effect.name || effect}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {currentCharacter.currentLocation && (
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground mb-1">Location</p>
+                      <div className="flex items-center gap-2 p-2 rounded bg-muted/50">
+                        <MapPin className="w-4 h-4 text-muted-foreground" />
+                        <p className="text-sm">{currentCharacter.currentLocation}</p>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Players */}
+            <Card data-testid="card-players-list">
+              <CardHeader>
+                <CardTitle className="text-base">Players</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {players?.map((player: any) => (
+                  <div
+                    key={player.id}
+                    className="flex items-center gap-2 p-2 rounded bg-muted/50"
+                    data-testid={`player-status-${player.playerId}`}
+                  >
+                    <Avatar className="w-8 h-8">
+                      <AvatarFallback className="text-xs">
+                        {player.characterName?.[0] || "?"}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{player.characterName}</p>
+                    </div>
+                    {player.hasTurnSubmitted ? (
+                      <Badge className="bg-chart-3 text-xs">Ready</Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-xs">Pending</Badge>
+                    )}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
